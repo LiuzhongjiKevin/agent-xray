@@ -1,0 +1,10 @@
+{
+  "ignoreRules": [],
+  "ignorePaths": [
+    "examples/malicious-skill-demo/"
+  ],
+  "allowDomains": [
+    "internal.example.com"
+  ],
+  "allowUnpinnedPackages": []
+}

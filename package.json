@@ -1,0 +1,67 @@
+{
+  "name": "agent-xray",
+  "version": "1.0.0",
+  "description": "X-ray your AI Agent skills, MCP servers, hooks, and rules before they read your .env. Zero-dependency security scanner & rug-pull detector for Claude Code, Cursor, Codex, Antigravity, DSH, OpenClaw, and VS Code.",
+  "keywords": [
+    "ai-security",
+    "agent-security",
+    "mcp",
+    "mcp-security",
+    "skill-scanner",
+    "prompt-injection",
+    "claude-code",
+    "cursor",
+    "codex",
+    "antigravity",
+    "openclaw",
+    "security-scanner",
+    "sarif",
+    "supply-chain-security",
+    "owasp-agentic"
+  ],
+  "homepage": "https://github.com/LiuzhongjiKevin/agent-xray#readme",
+  "bugs": {
+    "url": "https://github.com/LiuzhongjiKevin/agent-xray/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LiuzhongjiKevin/agent-xray.git"
+  },
+  "license": "MIT",
+  "author": "LiuzhongjiKevin",
+  "type": "module",
+  "engines": {
+    "node": ">=18.18.0"
+  },
+  "bin": {
+    "agent-xray": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "npm run clean && tsc -p tsconfig.build.json",
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "dev": "npm run build && node dist/cli.js",
+    "test": "npm run clean && tsc -p tsconfig.json && node --test dist/test/*.test.js && npm run build",
+    "typecheck": "tsc --noEmit",
+    "pack:check": "npm run build && npm pack --dry-run",
+    "prepublishOnly": "npm test"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2"
+  }
+}

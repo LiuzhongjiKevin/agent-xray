@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.tgz
+.agent-xray-report.html
+coverage/
+.DS_Store
+Thumbs.db
