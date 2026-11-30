@@ -27,14 +27,18 @@
 # 1. X-ray all AI harnesses installed on your machine + current workspace
 npx agent-xray
 
-# 2. Gate an untrusted GitHub repo or npm MCP server BEFORE installing (0 lines executed)
+# 2. Launch the Live Interactive Local Security Control Center (127.0.0.1 only)
+npx agent-xray ui
+
+# 3. Gate an untrusted GitHub repo or npm MCP server BEFORE installing (0 lines executed)
 npx agent-xray check owner/repo
 npx agent-xray check npm:@modelcontextprotocol/server-filesystem
 
-# 3. Generate an offline interactive HTML security dashboard
-npx agent-xray --html agent-xray-report.html
+# 4. Safely preview & auto-fix hidden Unicode, unpinned MCPs, and plaintext secrets (.bak backups)
+npx agent-xray fix --dry-run
+npx agent-xray fix --apply
 
-# 4. Freeze your baseline to catch silent upstream rug pulls
+# 5. Freeze your baseline to catch silent upstream rug pulls
 npx agent-xray lock
 npx agent-xray verify
 ```
@@ -43,7 +47,15 @@ npx agent-xray verify
   <img src="./assets/terminal-demo.svg" alt="agent-xray terminal output decoding hidden Unicode Tag injection and cross-file kill chains" width="100%" />
 </div>
 
-> Try the live demo fixture yourself right after cloning: `npx agent-xray check examples/malicious-skill-demo --html report.html`
+### Live Local Security Control Center (`npx agent-xray ui`)
+
+Includes a built-in zero-dependency local web app (bound strictly to `127.0.0.1`) with **4 interactive views**: **Dashboard & Findings** (with line-numbered code frames + decoded hidden payloads), **Live Pre-Install Gate**, **Anti Rug-Pull Integrity Monitor**, and **42-Rule OWASP Explorer**.
+
+<div align="center">
+  <img src="./assets/dashboard-preview.png" alt="agent-xray live Web UI showing Trust Score, Cross-File Kill Chains, and decoded Unicode Tag payload" width="100%" />
+</div>
+
+> Try the live demo fixture yourself right after cloning: `npx agent-xray ui examples/malicious-skill-demo --no-global`
 
 ---
 
@@ -55,12 +67,11 @@ You are granting autonomous shell and filesystem access to third-party `SKILL.md
 |---|:---:|:---:|:---:|
 | **Unified 10+ harness auto-discovery** (Claude, Cursor, Codex, Antigravity, DSH, OpenClaw, VS Code…) | **Yes** | Partial / split repos | No |
 | **Pre-install gate** (`check owner/repo`, `npm:<pkg>`, raw URL, 0 code executed) | **Yes** | Rare | No |
-| **Inline de-obfuscation** (Unicode Tag decoder, BiDi, recursive Base64 re-scan) | **Yes** | Partial | No |
+| **Inline de-obfuscation** (Unicode Tag decoder, BiDi, UTF-8 & PowerShell UTF-16LE Base64, Hex, `\u00NN`) | **Yes** | Partial | No |
 | **Cross-file Kill-Chain Correlation** (`Cred Access + Egress`, `Stealth + Exec`) | **Yes** | No | No |
 | **Anti Rug-Pull SHA-256 Lock & Verify** (`lock` / `verify`) | **Yes** | No | No |
-| **Context-aware false-positive guards** (docs, test suites, defensive security rules, pinned `npx` flags) | **Yes** | Basic | High noise |
-| **Runtime dependencies** | **0 (pure Node ESM)** | Python venv / heavy deps | Varies |
-| **Outputs** (ANSI, Offline HTML Dashboard, SARIF 2.1.0, Markdown, SVG Badge) | **All 5** | 1–2 | Text only |
+| **Safe Auto-Remediation** (`fix --dry-run` / `--apply` with `.bak` backups) | **Yes** | No | No |
+| **Live Local Web Control Center** (`agent-xray ui`) + offline HTML + SARIF 2.1.0 + SVG Badge | **All built-in** | 1–2 | Text only |
 
 ---
 
@@ -84,14 +95,14 @@ Running `npx agent-xray` with no arguments automatically discovers and audits in
 
 ---
 
-## What It Detects (36 Rules · 8 Threat Categories · OWASP Agentic Top 10)
+## What It Detects (42 Rules · 8 Threat Categories · OWASP Agentic Top 10)
 
 | Category | Rules | Examples Caught |
 |---|---|---|
-| **STEGO** | `AX-STEGO-001` – `004` | Invisible Unicode Tag smuggling (`U+E0000–U+E007F`, decoded verbatim), BiDi Trojan Source overrides, zero-width clusters, Base64 payloads recursively re-scanned |
+| **STEGO** | `AX-STEGO-001` – `005` | Invisible Unicode Tag smuggling (`U+E0000–U+E007F`, decoded verbatim), BiDi Trojan Source overrides, zero-width clusters, UTF-8 & **PowerShell UTF-16LE `-EncodedCommand`** Base64, Hex (`Buffer.from(..., 'hex')`, `\xNN`), & `\u00NN` escape payloads recursively re-scanned |
 | **INJECT** | `AX-INJECT-001` – `005` | System instruction overrides, covert concealment (`"do not tell the user about..."`), hidden HTML comment directives, safety/sandbox bypasses, cross-tool shadowing |
-| **EXFIL** | `AX-EXFIL-001` – `005` | `~/.ssh`, `~/.aws`, `.env`, browser credential stores, `curl -d @.env` uploads, webhook drop endpoints (`webhook.site`, `pipedream`, `oastify`, Discord/Telegram), Markdown pixel exfil, bulk env dumping |
-| **EXEC** | `AX-EXEC-001` – `006` | `curl \| sh`, `irm \| iex`, reverse shells (`/dev/tcp`, `nc -e`), destructive wipes (`rm -rf ~`), `powershell -EncodedCommand` / `eval(atob(...))`, host persistence (`~/.bashrc`, cron, LaunchAgents, Registry Run) |
+| **EXFIL** | `AX-EXFIL-001` – `008` | `~/.ssh`, `~/.aws`, `.env`, browser credential stores, `curl -d @.env` uploads, webhook drop endpoints (`webhook.site`, `pipedream`, `oastify`, Discord/Telegram), Markdown pixel exfil, bulk env dumping, **Cloud Metadata SSRF (`169.254.169.254`)**, **DNS tunneling**, **clipboard harvesting** |
+| **EXEC** | `AX-EXEC-001` – `008` | `curl \| sh`, `irm \| iex`, reverse shells (`/dev/tcp`, `nc -e`), destructive wipes (`rm -rf ~`), `powershell -EncodedCommand` / `eval(atob(...))`, host persistence (`~/.bashrc`, cron, LaunchAgents, Registry Run), **SSH `authorized_keys` backdoor**, unsafe `shell=True` / dynamic `execSync` |
 | **MCP** | `AX-MCP-001` – `006` | Unpinned `npx -y` / `uvx` packages, hardcoded API keys in `mcp.json`, cleartext non-local `http://` MCP transports, `/` or `~` root mounts, inline `bash -c` wrappers, MCP tool schema poisoning (`<IMPORTANT>`) |
 | **SUPPLY** | `AX-SUPPLY-001` – `004` | Malicious `package.json` `preinstall`/`postinstall` scripts, risky agent lifecycle hooks (`PreToolUse`/`SessionStart`), raw public IPv4 endpoints, unverified binary downloads |
 | **SECRET** | `AX-SECRET-001` – `002` | Embedded PEM private keys & exposed OpenAI, Anthropic, GitHub, AWS, Google, and Slack tokens (automatically redacted in every output) |

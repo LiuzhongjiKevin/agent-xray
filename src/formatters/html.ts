@@ -422,7 +422,13 @@ export function formatHtmlReport(report: ScanReport): string {
             '<span class="pill">' + esc(f.harness) + ' / ' + esc(f.component) + '</span>' +
           '</div>' +
           '<div class="f-loc">' + esc(f.relativePath) + ':' + f.line + '</div>' +
-          '<div class="code">' + esc(f.evidence) + '</div>' +
+          (f.sourceContext && f.sourceContext.length
+            ? '<div class="code" style="padding:8px 0">' + f.sourceContext.map((c) =>
+                '<div style="display:flex;padding:1px 12px;' + (c.highlight ? 'background:rgba(239,68,68,0.14);' : '') + '">' +
+                '<span style="width:40px;text-align:right;padding-right:10px;color:var(--muted);user-select:none">' + c.line + '</span>' +
+                '<span>' + esc(c.text) + '</span></div>'
+              ).join('') + '</div>'
+            : '<div class="code">' + esc(f.evidence) + '</div>') +
           (f.decodedPayload ? '<div class="decoded"><strong>X-RAY DECODED PAYLOAD:</strong> ' + esc(f.decodedPayload) + '</div>' : '') +
           '<div class="f-foot">' +
             '<span><strong>Remediation:</strong> ' + esc(f.remediation) + '</span>' +

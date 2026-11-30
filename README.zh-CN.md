@@ -27,14 +27,18 @@
 # 1. 自动扫描本机所有已安装的 AI Agent 工具 + 当前工作区
 npx agent-xray
 
-# 2. 安装前闸门：零代码执行审查任意 GitHub 仓库或 npm MCP 包
+# 2. 启动本地实时交互式 Web 安全控制中心（仅绑定 127.0.0.1）
+npx agent-xray ui
+
+# 3. 安装前闸门：零代码执行审查任意 GitHub 仓库或 npm MCP 包
 npx agent-xray check owner/repo
 npx agent-xray check npm:@modelcontextprotocol/server-filesystem
 
-# 3. 导出单文件离线交互式 HTML 安全仪表盘
-npx agent-xray --html agent-xray-report.html
+# 4. 安全一键修复（先 --dry-run 预览，--apply 自动备份 .bak 后修复隐藏 Unicode / 锁 MCP 版本 / 密钥环境变量化）
+npx agent-xray fix --dry-run
+npx agent-xray fix --apply
 
-# 4. 防 Rug-Pull 锁基线：记录 SHA-256 指纹，随时检测静默篡改
+# 5. 防 Rug-Pull 锁基线：记录 SHA-256 指纹，随时检测静默篡改
 npx agent-xray lock
 npx agent-xray verify
 ```
@@ -43,7 +47,15 @@ npx agent-xray verify
   <img src="./assets/terminal-demo.svg" alt="agent-xray 终端扫描演示：解码隐形 Unicode Tag 注入与跨文件攻击链" width="100%" />
 </div>
 
-> 克隆本仓库后可直接用内置的无害演示样本体验 X 光扫描：`npx agent-xray check examples/malicious-skill-demo --html report.html`
+### 本地实时交互式 Web 控制中心（`npx agent-xray ui`）
+
+零外部依赖内置本地 Web 安全中心，包含 **仪表盘与带行号代码上下文审查**、**在线粘贴 URL 安装前审查**、**防 Rug-Pull 锁校验** 与 **42 条 OWASP 规则检索** 四大模块：
+
+<div align="center">
+  <img src="./assets/dashboard-preview.png" alt="agent-xray 实时 Web 安全中心界面预览：展示信任分、跨文件攻击链与隐形 Unicode 原文解码" width="100%" />
+</div>
+
+> 克隆本仓库后可直接体验完整交互界面：`npx agent-xray ui examples/malicious-skill-demo --no-global`
 
 ---
 

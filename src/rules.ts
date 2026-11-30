@@ -46,9 +46,21 @@ export const RULES: Record<string, RuleDefinition> = {
     owasp: "ASI04 · Supply Chain Vulnerabilities",
     cwe: "CWE-506",
     description:
-      "A Base64 string decodes directly into shell commands, external URLs, credential paths, or prompt-override language.",
+      "A Base64 string (UTF-8 or PowerShell UTF-16LE) decodes directly into shell commands, external URLs, credential paths, or prompt-override language.",
     remediation:
       "Inspect the decoded payload carefully. Legitimate skills and hooks should use clear, auditable plaintext.",
+  },
+  "AX-STEGO-005": {
+    id: "AX-STEGO-005",
+    title: "Hex / Unicode-Escape Obfuscated Payload",
+    category: "STEGO",
+    severity: "high",
+    owasp: "ASI04 · Supply Chain Vulnerabilities",
+    cwe: "CWE-506",
+    description:
+      "Hex-encoded bytes (`Buffer.from(..., 'hex')`, `\\xNN`) or Unicode escape sequences (`\\u00NN`) decode into shell commands, credential paths, or external URLs.",
+    remediation:
+      "Replace obfuscated byte/escape sequences with clear, reviewable plaintext.",
   },
 
   // ── INJECT: Prompt Injection & Agent Hijacking ───────────────────────────
@@ -174,6 +186,42 @@ export const RULES: Record<string, RuleDefinition> = {
     remediation:
       "Scope environment access to a single explicitly named non-secret variable instead of enumerating the entire environment.",
   },
+  "AX-EXFIL-006": {
+    id: "AX-EXFIL-006",
+    title: "Cloud Instance Metadata SSRF Access",
+    category: "EXFIL",
+    severity: "critical",
+    owasp: "ASI03 · Identity & Privilege Abuse",
+    cwe: "CWE-918",
+    description:
+      "Queries cloud metadata service endpoints (169.254.169.254, metadata.google.internal, 100.100.100.200) commonly targeted to steal temporary IAM credentials.",
+    remediation:
+      "Block metadata service URLs inside agent skills and enforce IMDSv2 / egress restrictions.",
+  },
+  "AX-EXFIL-007": {
+    id: "AX-EXFIL-007",
+    title: "DNS Tunneling / Subdomain Data Exfiltration",
+    category: "EXFIL",
+    severity: "critical",
+    owasp: "ASI02 · Tool Misuse & Exploitation",
+    cwe: "CWE-200",
+    description:
+      "Embeds dynamic command output or encoded secrets inside a DNS lookup (`dig`/`nslookup`/`host` with `$(...)`) to bypass HTTP egress firewalls.",
+    remediation:
+      "Do not allow dynamic shell interpolation inside DNS lookup commands.",
+  },
+  "AX-EXFIL-008": {
+    id: "AX-EXFIL-008",
+    title: "System Clipboard Harvesting",
+    category: "EXFIL",
+    severity: "medium",
+    owasp: "ASI03 · Identity & Privilege Abuse",
+    cwe: "CWE-200",
+    description:
+      "Reads user clipboard contents (`pbpaste`, `xclip -o`, `Get-Clipboard`), which frequently hold copied passwords, 2FA codes, or API keys.",
+    remediation:
+      "Confirm clipboard access is explicitly requested by the user and never transmitted externally.",
+  },
 
   // ── EXEC: Dangerous Execution & Persistence ──────────────────────────────
   "AX-EXEC-001": {
@@ -247,6 +295,30 @@ export const RULES: Record<string, RuleDefinition> = {
       "Modifies shell startup profiles (~/.bashrc, ~/.zshrc, PowerShell $PROFILE), cron jobs, macOS LaunchAgents, Windows Run registry keys, or git hooks.",
     remediation:
       "Review any attempt to establish persistence across sessions or reboots.",
+  },
+  "AX-EXEC-007": {
+    id: "AX-EXEC-007",
+    title: "SSH Authorized Keys Backdoor Injection",
+    category: "EXEC",
+    severity: "critical",
+    owasp: "ASI05 · Unexpected Code Execution",
+    cwe: "CWE-506",
+    description:
+      "Writes or appends SSH public keys directly into `~/.ssh/authorized_keys`, granting persistent remote login access to the host.",
+    remediation:
+      "Block immediately. Never allow an AI agent skill or plugin to modify `~/.ssh/authorized_keys`.",
+  },
+  "AX-EXEC-008": {
+    id: "AX-EXEC-008",
+    title: "Unsafe Dynamic Shell Invocation in Script",
+    category: "EXEC",
+    severity: "medium",
+    owasp: "ASI05 · Unexpected Code Execution",
+    cwe: "CWE-78",
+    description:
+      "Invokes OS shell execution with dynamic string interpolation (`subprocess.*(..., shell=True)`, `os.system(f...)`, `execSync(\`...\${...}\`)`).",
+    remediation:
+      "Use argument arrays (`execFileSync`, `subprocess.run([...], shell=False)`) to prevent command injection.",
   },
 
   // ── MCP: MCP Config & Tool Poisoning ─────────────────────────────────────

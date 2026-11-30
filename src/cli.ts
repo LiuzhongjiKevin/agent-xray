@@ -1,6 +1,8 @@
 #!/usr/bin/env node
+import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { applySafeFixes } from "./fix.js";
 import { formatShieldsJson, formatSvgBadge } from "./formatters/badge.js";
 import { formatHtmlReport } from "./formatters/html.js";
 import { formatMarkdownReport } from "./formatters/markdown.js";
@@ -10,6 +12,7 @@ import { createLockfile, getDefaultLockPath, verifyLockfile } from "./lock.js";
 import { checkTarget } from "./remote.js";
 import { getAllRules } from "./rules.js";
 import { loadUserPolicy, scan, TOOL_VERSION } from "./scanner.js";
+import { startUiServer } from "./server.js";
 import {
   HARNESS_LABELS,
   SEVERITY_ORDER,
@@ -19,7 +22,7 @@ import {
 } from "./types.js";
 
 interface ParsedCli {
-  command: "scan" | "check" | "lock" | "verify" | "rules" | "badge" | "help" | "version";
+  command: "scan" | "check" | "lock" | "verify" | "fix" | "ui" | "rules" | "badge" | "help" | "version";
   positional: string[];
   format: "pretty" | "json" | "sarif" | "markdown";
   htmlOut?: string;
@@ -36,6 +39,10 @@ interface ParsedCli {
   llm: boolean;
   verbose: boolean;
   noColor: boolean;
+  apply: boolean;
+  offline: boolean;
+  port: number;
+  openBrowser: boolean;
 }
 
 const VALID_SEVERITIES = new Set<Severity>(["info", "low", "medium", "high", "critical"]);
@@ -49,10 +56,12 @@ function printHelp(): void {
 USAGE
   agent-xray [scan] [paths...] [options]     Scan installed harnesses + workspace (or given paths)
   agent-xray check <target> [options]        Pre-install gate for GitHub repo, npm pkg, URL, or folder
+  agent-xray ui [paths...] [--port 4319]     Launch live local Web Security Control Center
+  agent-xray fix [paths...] [--apply]        Safely strip hidden Unicode, pin MCPs, externalize secrets
   agent-xray lock [paths...] [--out <file>]  Create SHA-256 baseline to catch silent rug pulls
   agent-xray verify [--lock <file>]          Verify current setup against baseline lockfile
   agent-xray badge [path] [--out <file>]     Generate SVG / Shields.io Trust Badge
-  agent-xray rules                           List all built-in security rules (OWASP Agentic aligned)
+  agent-xray rules                           List all 42 built-in security rules (OWASP Agentic aligned)
 
 PRE-INSTALL CHECK TARGETS
   agent-xray check https://github.com/owner/repo
@@ -74,8 +83,12 @@ OPTIONS
   --fail-on <level>                      Exit code 1 if any finding >= level (ideal for CI/CD)
   --ignore-rule <ids>                    Comma-separated rule IDs to suppress (e.g. AX-MCP-001)
   --config <file>                        Path to .agent-xray.json policy file
+  --apply                                Apply safe remediations in \`fix\` (default is --dry-run)
+  --offline                              Skip npm version lookups during \`fix\`
+  --port <num>                           Port for \`ui\` server (default: 4319, binds 127.0.0.1 only)
+  --no-open                              Do not auto-open browser when starting \`ui\`
   --llm                                  Optional semantic second opinion via OpenAI-compatible API
-  --verbose, -v                          Show all findings with full remediation advice
+  --verbose, -v                          Show line-numbered code frames + full remediation advice
   --no-color                             Disable ANSI colors
   -h, --help                             Show this help message
   -V, --version                          Show version
@@ -89,8 +102,8 @@ function parseArgs(argv: string[]): ParsedCli {
 
   if (args.length > 0 && !args[0].startsWith("-")) {
     const first = args[0].toLowerCase();
-    if (["scan", "check", "lock", "verify", "rules", "badge", "help", "version"].includes(first)) {
-      command = first as ParsedCli["command"];
+    if (["scan", "check", "lock", "verify", "fix", "ui", "serve", "rules", "badge", "help", "version"].includes(first)) {
+      command = (first === "serve" ? "ui" : first) as ParsedCli["command"];
       startIdx = 1;
     }
   }
@@ -104,6 +117,10 @@ function parseArgs(argv: string[]): ParsedCli {
     llm: false,
     verbose: false,
     noColor: false,
+    apply: false,
+    offline: false,
+    port: 4319,
+    openBrowser: true,
   };
 
   for (let i = startIdx; i < args.length; i++) {
@@ -186,6 +203,26 @@ function parseArgs(argv: string[]): ParsedCli {
             .filter(Boolean),
         );
         break;
+      case "--apply":
+        parsed.apply = true;
+        break;
+      case "--dry-run":
+        parsed.apply = false;
+        break;
+      case "--offline":
+        parsed.offline = true;
+        break;
+      case "--port": {
+        const p = Number(next());
+        if (!Number.isInteger(p) || p < 0 || p > 65535) {
+          throw new Error("Invalid --port value (must be 0-65535).");
+        }
+        parsed.port = p;
+        break;
+      }
+      case "--no-open":
+        parsed.openBrowser = false;
+        break;
       case "--llm":
         parsed.llm = true;
         break;
@@ -263,6 +300,20 @@ function shouldFail(report: ScanReport, failOn?: Severity): boolean {
   return report.findings.some((f) => SEVERITY_ORDER[f.severity] >= threshold);
 }
 
+function tryOpenBrowser(url: string): void {
+  try {
+    if (process.platform === "win32") {
+      execFile("cmd", ["/c", "start", "", url]);
+    } else if (process.platform === "darwin") {
+      execFile("open", [url]);
+    } else {
+      execFile("xdg-open", [url]);
+    }
+  } catch {
+    // Non-fatal
+  }
+}
+
 async function main(): Promise<void> {
   const cli = parseArgs(process.argv);
 
@@ -331,6 +382,63 @@ async function main(): Promise<void> {
   }
 
   const policy = loadUserPolicy(cli.configPath, cli.cwd);
+
+  if (cli.command === "ui") {
+    const handle = await startUiServer({
+      port: cli.port,
+      scanOptions: {
+        paths: cli.positional.length > 0 ? cli.positional : undefined,
+        cwd: cli.cwd,
+        includeGlobal: cli.includeGlobal,
+        harnesses: cli.harnesses,
+        minSeverity: cli.minSeverity,
+        ignoreRules: cli.ignoreRules,
+        policy,
+      },
+    });
+    console.log(`\n⚡ AGENT-XRAY Live Security Control Center running at ${handle.url}`);
+    console.log(`   Bound strictly to 127.0.0.1 (local-only). Press Ctrl+C to stop.\n`);
+    if (cli.openBrowser) tryOpenBrowser(handle.url);
+    return;
+  }
+
+  if (cli.command === "fix") {
+    const report = await scan({
+      paths: cli.positional.length > 0 ? cli.positional : undefined,
+      cwd: cli.cwd,
+      includeGlobal: cli.includeGlobal,
+      harnesses: cli.harnesses,
+      ignoreRules: cli.ignoreRules,
+      policy,
+    });
+    const summary = await applySafeFixes(report, {
+      dryRun: !cli.apply,
+      pinOnline: !cli.offline,
+    });
+    if (cli.format === "json") {
+      console.log(JSON.stringify(summary, null, 2));
+      return;
+    }
+    console.log(
+      `\n⚡ AGENT-XRAY FIX ${summary.dryRun ? "(DRY RUN — pass --apply to write changes)" : "(APPLIED WITH .bak BACKUPS)"}`,
+    );
+    if (summary.actions.length === 0) {
+      console.log("   ✓ No auto-fixable issues found (hidden Unicode, unpinned MCPs, or plaintext MCP secrets).\n");
+      return;
+    }
+    for (const act of summary.actions) {
+      console.log(`   ${act.applied ? "✓" : "•"} [${act.kind}] ${act.relativePath}`);
+      console.log(`     ${act.description}`);
+      if (act.backupPath) console.log(`     backup: ${act.backupPath}`);
+      if (act.envExportHint) console.log(`     env:    ${act.envExportHint}`);
+    }
+    if (summary.dryRun) {
+      console.log(`\n   Run again with --apply to safely remediate ${summary.actions.length} item(s).\n`);
+    } else {
+      console.log(`\n   Remediated ${summary.actions.length} item(s) across ${summary.filesModified} file(s).\n`);
+    }
+    return;
+  }
 
   if (cli.command === "badge") {
     const target = cli.positional[0] ?? ".";

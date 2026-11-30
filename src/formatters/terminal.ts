@@ -188,7 +188,16 @@ export function formatTerminalReport(
           `    ${severityTag(f.severity, a)} ${a.bold(f.title)} ${a.dim(`[${f.ruleId} · ${f.owasp}]`)}`,
         );
         lines.push(`           ${a.cyan(`${f.relativePath}:${f.line}`)}`);
-        lines.push(`           ${a.gray("│")} ${f.evidence}`);
+        if (options.verbose && f.sourceContext && f.sourceContext.length > 0) {
+          for (const ctx of f.sourceContext) {
+            const ln = String(ctx.line).padStart(4, " ");
+            const marker = ctx.highlight ? a.brightRed("▸") : " ";
+            const text = ctx.highlight ? a.white(ctx.text) : a.dim(ctx.text);
+            lines.push(`         ${marker} ${a.gray(`${ln} │`)} ${text}`);
+          }
+        } else {
+          lines.push(`           ${a.gray("│")} ${f.evidence}`);
+        }
         if (f.decodedPayload) {
           lines.push(`           ${a.magenta("↳ X-RAY DECODED:")} ${a.brightRed(f.decodedPayload)}`);
         }

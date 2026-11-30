@@ -52,6 +52,12 @@ export interface RuleDefinition {
   remediation: string;
 }
 
+export interface SourceContextLine {
+  line: number;
+  text: string;
+  highlight?: boolean;
+}
+
 export interface Finding {
   ruleId: string;
   title: string;
@@ -69,6 +75,7 @@ export interface Finding {
   evidence: string;
   decodedPayload?: string;
   contextNote?: string;
+  sourceContext?: SourceContextLine[];
   remediation: string;
   relatedFiles?: string[];
 }

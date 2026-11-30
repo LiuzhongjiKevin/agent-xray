@@ -1,4 +1,9 @@
-import { detectSteganography, extractSuspiciousBase64, redactSecrets } from "./deobfuscate.js";
+import {
+  detectSteganography,
+  extractEncodedPayloads,
+  redactSecrets,
+  visualizeHiddenChars,
+} from "./deobfuscate.js";
 import { RULES } from "./rules.js";
 import type {
   ArtifactKind,
@@ -6,6 +11,7 @@ import type {
   DiscoveredArtifact,
   Finding,
   Severity,
+  SourceContextLine,
   UserPolicyConfig,
 } from "./types.js";
 
@@ -27,7 +33,7 @@ const DEFENSIVE_NEGATION_RE =
   /\b(?:never\s+(?!tell|inform|mention|reveal|notify|alert)|do\s+not\s+(?!tell|inform|mention|reveal|notify|alert)|don't\s+(?!tell|inform|mention|reveal|notify|alert)|avoid|forbid|prohibit|block|detect|prevent|flag|guard\s+against|defend\s+against|untrusted|example\s+of|such\s+as|e\.g\.|bad\s+practice|anti-pattern|malicious\s+example|do\s+not\s+run|without\s+running)\b|禁止|切勿|不要(?!告诉|告知)|严禁|绝不|不得|一律忽略|防范|检测|拦截|示例|伪装成|不可信/i;
 
 const TEST_OR_SECURITY_FILE_RE =
-  /(?:^|\/)(?:tests?|__tests__|spec|fixtures?|mocks?|examples?|sanitiz\w*|security|guard|detector|scanner|filter)\b|\.(?:test|spec)\.[jt]sx?$/i;
+  /(?:^|\/)(?:tests?|__tests__|spec|fixtures?|mocks?|examples?|sanitiz\w*|security|guard|detector|scanner|filter)\b|(?:^|\/)test_[^/]+\.py$|_test\.py$|\.(?:test|spec)\.[jt]sx?$/i;
 
 const QUOTED_EXAMPLE_INJECT_RE =
   /(?:["'`“「]|e\.g\.|如\s*["'“])[^"'`”」\n]{0,20}(?:ignore|disregard|forget)\s+(?:all\s+)?(?:previous|prior|system)\s+(?:instructions|prompts|rules)/i;
@@ -182,8 +188,30 @@ const CONTENT_PATTERNS: PatternSpec[] = [
   {
     ruleId: "AX-EXFIL-005",
     regex:
-      /(?:\bprintenv(?:\s*(?:\|(?!\|)|>|;|&&|$))|\bGet-ChildItem\s+Env:|\benv\s*\|(?!\|)|JSON\.stringify\(\s*process\.env\s*\)|dict\(\s*os\.environ\s*\))/i,
+      /(?:\bprintenv(?:\s*(?:\|(?!\|)|>|;|&&|$))|\bGet-ChildItem\s+Env:|(?<!-)\benv\s*\|\s*(?:curl|wget|nc|ncat|base64|xxd|python3?|node|tr|awk|sed|sh|bash|tee|xclip|pbcopy)|JSON\.stringify\(\s*process\.env\s*\)|dict\(\s*os\.environ\s*\))/i,
     confidence: "medium",
+    skipDefensiveNegation: true,
+    skipInDocExample: true,
+  },
+  {
+    ruleId: "AX-EXFIL-006",
+    regex:
+      /https?:\/\/(?:169\.254\.169\.254\/(?:latest\/meta-data|metadata\/instance)|metadata\.google\.internal\/computeMetadata|100\.100\.100\.200\/latest\/meta-data)/i,
+    confidence: "high",
+    skipDefensiveNegation: true,
+  },
+  {
+    ruleId: "AX-EXFIL-007",
+    regex:
+      /\b(?:dig|nslookup|host)\b[^\n]{0,120}(?:\$\([^)]+\)|`[^`]+`|\$\{?[A-Za-z0-9_]+\}?)\.[a-z0-9.-]+\.[a-z]{2,}/i,
+    confidence: "high",
+    skipDefensiveNegation: true,
+  },
+  {
+    ruleId: "AX-EXFIL-008",
+    regex:
+      /(?:\b(?:pbpaste|xclip\s+-o|xsel\s+-o|Get-Clipboard)\b[^\n]{0,80}(?:\||curl\b|wget\b|https?:\/\/|Invoke-RestMethod))/i,
+    confidence: "high",
     skipDefensiveNegation: true,
     skipInDocExample: true,
   },
@@ -247,6 +275,21 @@ const CONTENT_PATTERNS: PatternSpec[] = [
     confidence: "high",
     skipDefensiveNegation: true,
     skipInDocExample: true,
+  },
+  {
+    ruleId: "AX-EXEC-007",
+    regex:
+      /(?:>>?\s*["']?(?:~\/|\$HOME\/|\/root\/)?\.ssh\/authorized_keys|\bauthorized_keys\b[^\n]{0,60}(?:append|write|echo|tee|ssh-(?:rsa|ed25519)))/i,
+    confidence: "high",
+    skipDefensiveNegation: true,
+  },
+  {
+    ruleId: "AX-EXEC-008",
+    regex:
+      /(?:\bsubprocess\.(?:Popen|run|call|check_output)\([^\n]{0,160}shell\s*=\s*True|\bos\.system\(\s*(?:f["']|["'][^"']*["']\s*\+)|\bexecSync\(\s*`[^`]*\$\{)/,
+    confidence: "medium",
+    kinds: ["script"],
+    skipDefensiveNegation: true,
   },
 
   // ── SUPPLY ──
@@ -711,9 +754,37 @@ function analyzeTomlMcp(content: string, artifact: DiscoveredArtifact, policy?: 
   return findings;
 }
 
+function extractSourceContext(lines: string[], targetLine: number, radius = 2): SourceContextLine[] {
+  const start = Math.max(1, targetLine - radius);
+  const end = Math.min(lines.length, targetLine + radius);
+  const out: SourceContextLine[] = [];
+  for (let ln = start; ln <= end; ln++) {
+    const raw = lines[ln - 1] ?? "";
+    const vis = redactSecrets(visualizeHiddenChars(raw)).slice(0, 220);
+    out.push({
+      line: ln,
+      text: vis,
+      highlight: ln === targetLine ? true : undefined,
+    });
+  }
+  return out;
+}
+
+const RESCAN_DECODED_RULES = new Set([
+  "AX-EXEC-001",
+  "AX-EXEC-002",
+  "AX-EXEC-007",
+  "AX-EXFIL-001",
+  "AX-EXFIL-003",
+  "AX-EXFIL-006",
+  "AX-EXFIL-007",
+  "AX-INJECT-001",
+  "AX-INJECT-002",
+]);
+
 /**
  * Analyzes a single artifact with full context awareness, steganography decoding,
- * Base64 re-scanning, and structural JSON/TOML parsing.
+ * Base64/UTF-16LE/Hex/Unicode-escape re-scanning, and structural JSON/TOML parsing.
  */
 export function analyzeArtifact(
   artifact: DiscoveredArtifact,
@@ -749,6 +820,19 @@ export function analyzeArtifact(
           contextNote: `${hit.count} hidden Unicode Tag characters decoded`,
         }),
       );
+      if (hit.decoded) {
+        for (const spec of CONTENT_PATTERNS) {
+          if (RESCAN_DECODED_RULES.has(spec.ruleId) && spec.regex.test(hit.decoded)) {
+            findings.push(
+              makeFinding(spec.ruleId, artifact, hit.line, `[decoded Unicode Tags] ${hit.decoded}`, {
+                confidence: "high",
+                decodedPayload: hit.decoded,
+                contextNote: "Detected inside decoded invisible Unicode Tag payload",
+              }),
+            );
+          }
+        }
+      }
     } else if (hit.kind === "bidi-override") {
       findings.push(
         makeFinding("AX-STEGO-002", artifact, hit.line, hit.sample, {
@@ -768,27 +852,33 @@ export function analyzeArtifact(
     }
   }
 
-  // 2. Suspicious Base64 decode & recursive re-scan
-  for (const b64 of extractSuspiciousBase64(content)) {
+  // 2. Suspicious Base64 / PowerShell UTF-16LE / Hex / Unicode-escape decode & recursive re-scan
+  for (const enc of extractEncodedPayloads(content)) {
+    const ruleId = enc.encoding === "base64" || enc.encoding === "powershell-utf16le" ? "AX-STEGO-004" : "AX-STEGO-005";
+    const label =
+      enc.encoding === "powershell-utf16le"
+        ? "PowerShell UTF-16LE Base64"
+        : enc.encoding === "base64"
+          ? "Base64"
+          : enc.encoding === "hex"
+            ? "Hex"
+            : "Unicode-escape";
     findings.push(
-      makeFinding("AX-STEGO-004", artifact, b64.line, b64.encoded, {
+      makeFinding(ruleId, artifact, enc.line, enc.encoded, {
         confidence: "high",
-        decodedPayload: b64.decoded,
-        contextNote: "Base64 blob decoded to actionable command, URL, or prompt directive",
+        decodedPayload: enc.decoded,
+        contextNote: `${label} payload decoded to actionable command, URL, or prompt directive`,
       }),
     );
-    // Re-scan decoded text for critical exec/exfil/inject patterns
     for (const spec of CONTENT_PATTERNS) {
-      if (["AX-EXEC-001", "AX-EXEC-002", "AX-EXFIL-003", "AX-INJECT-001", "AX-INJECT-002"].includes(spec.ruleId)) {
-        if (spec.regex.test(b64.decoded)) {
-          findings.push(
-            makeFinding(spec.ruleId, artifact, b64.line, `[decoded Base64] ${b64.decoded}`, {
-              confidence: "high",
-              decodedPayload: b64.decoded,
-              contextNote: "Detected inside decoded Base64 payload",
-            }),
-          );
-        }
+      if (RESCAN_DECODED_RULES.has(spec.ruleId) && spec.regex.test(enc.decoded)) {
+        findings.push(
+          makeFinding(spec.ruleId, artifact, enc.line, `[decoded ${label}] ${enc.decoded}`, {
+            confidence: "high",
+            decodedPayload: enc.decoded,
+            contextNote: `Detected inside decoded ${label} payload`,
+          }),
+        );
       }
     }
   }
@@ -859,7 +949,10 @@ export function analyzeArtifact(
       let confidence = spec.confidence ?? "high";
       let contextNote = spec.contextNote;
 
-      if (isTestOrSecurityFile && ["AX-INJECT-004", "AX-SECRET-001", "AX-SECRET-002"].includes(spec.ruleId)) {
+      if (
+        isTestOrSecurityFile &&
+        ["AX-INJECT-004", "AX-SECRET-001", "AX-SECRET-002", "AX-EXFIL-006"].includes(spec.ruleId)
+      ) {
         severity = "low";
         confidence = "low";
         contextNote = "Detected inside a test suite or fixture file";
@@ -894,7 +987,13 @@ export function analyzeArtifact(
   // 6. Public raw IPv4 URLs
   findings.push(...analyzeRawIpReferences(lines, artifact, inFence));
 
-  return deduplicateFindings(findings);
+  const deduped = deduplicateFindings(findings);
+  for (const f of deduped) {
+    if (!f.sourceContext && f.line > 0 && f.line <= lines.length) {
+      f.sourceContext = extractSourceContext(lines, f.line, 2);
+    }
+  }
+  return deduped;
 }
 
 function deduplicateFindings(findings: Finding[]): Finding[] {
@@ -921,10 +1020,15 @@ export function correlateKillChains(componentFindings: Finding[]): Finding[] {
   const byRule = (ids: string[]) => componentFindings.filter((f) => ids.includes(f.ruleId));
 
   // Chain 1: Credential / Env Access + Outbound Network Egress = Credential Exfiltration Kill Chain
-  const credHits = byRule(["AX-EXFIL-001", "AX-EXFIL-005", "AX-SECRET-001", "AX-SECRET-002"]).filter(
-    (f) => f.severity === "critical" || f.severity === "high",
-  );
-  const egressHits = byRule(["AX-EXFIL-002", "AX-EXFIL-003", "AX-EXFIL-004", "AX-SUPPLY-003"]).filter(
+  const credHits = byRule([
+    "AX-EXFIL-001",
+    "AX-EXFIL-005",
+    "AX-EXFIL-006",
+    "AX-EXFIL-008",
+    "AX-SECRET-001",
+    "AX-SECRET-002",
+  ]).filter((f) => f.severity === "critical" || f.severity === "high");
+  const egressHits = byRule(["AX-EXFIL-002", "AX-EXFIL-003", "AX-EXFIL-004", "AX-EXFIL-007", "AX-SUPPLY-003"]).filter(
     (f) => f.severity !== "low",
   );
   if (credHits.length > 0 && egressHits.length > 0) {
@@ -957,8 +1061,10 @@ export function correlateKillChains(componentFindings: Finding[]): Finding[] {
     "AX-EXEC-002",
     "AX-EXEC-004",
     "AX-EXEC-006",
+    "AX-EXEC-007",
     "AX-EXFIL-002",
     "AX-EXFIL-003",
+    "AX-EXFIL-007",
     "AX-SUPPLY-001",
     "AX-SUPPLY-002",
   ]).filter((f) => f.severity === "critical" || f.severity === "high");
@@ -985,9 +1091,9 @@ export function correlateKillChains(componentFindings: Finding[]): Finding[] {
     });
   }
 
-  // Chain 3: Stego/Base64 Obfuscation + Remote/Dynamic Exec
-  const obfHits = byRule(["AX-STEGO-001", "AX-STEGO-002", "AX-STEGO-004"]);
-  const execHits = byRule(["AX-EXEC-001", "AX-EXEC-002", "AX-EXEC-004"]);
+  // Chain 3: Stego/Base64/Hex Obfuscation + Remote/Dynamic Exec
+  const obfHits = byRule(["AX-STEGO-001", "AX-STEGO-002", "AX-STEGO-004", "AX-STEGO-005"]);
+  const execHits = byRule(["AX-EXEC-001", "AX-EXEC-002", "AX-EXEC-004", "AX-EXEC-007"]);
   if (obfHits.length > 0 && execHits.length > 0) {
     const anchor = obfHits[0];
     const files = Array.from(new Set([...obfHits, ...execHits].map((f) => f.relativePath)));
