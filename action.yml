@@ -70,7 +70,7 @@ runs:
         fi
 
         # Run JSON pass to capture outputs + summary
-        npx --yes agent-xray-cli@latest "${ARGS[@]}" --format json --out /tmp/agent-xray-result.json || true
+        npx --yes @chyoki/agent-xray@latest "${ARGS[@]}" --format json --out /tmp/agent-xray-result.json || true
         node -e '
           const fs = require("fs");
           const r = JSON.parse(fs.readFileSync("/tmp/agent-xray-result.json", "utf8"));
@@ -82,13 +82,13 @@ runs:
 
         # Write Markdown Job Summary
         if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-          npx --yes agent-xray-cli@latest "${ARGS[@]}" --format markdown >> "$GITHUB_STEP_SUMMARY" || true
+          npx --yes @chyoki/agent-xray@latest "${ARGS[@]}" --format markdown >> "$GITHUB_STEP_SUMMARY" || true
         fi
 
         # Write optional SARIF file
         if [ -n "${{ inputs.sarif-file }}" ]; then
-          npx --yes agent-xray-cli@latest "${ARGS[@]}" --format sarif --out "${{ inputs.sarif-file }}" || true
+          npx --yes @chyoki/agent-xray@latest "${ARGS[@]}" --format sarif --out "${{ inputs.sarif-file }}" || true
         fi
 
         # Final gate run with pretty output + --fail-on exit code
-        npx --yes agent-xray-cli@latest "${ARGS[@]}" --fail-on "${{ inputs.fail-on }}"
+        npx --yes @chyoki/agent-xray@latest "${ARGS[@]}" --fail-on "${{ inputs.fail-on }}"

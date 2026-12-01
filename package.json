@@ -1,5 +1,5 @@
 {
-  "name": "agent-xray-cli",
+  "name": "@chyoki/agent-xray",
   "version": "1.0.0",
   "description": "X-ray your AI Agent skills, MCP servers, hooks, and rules before they read your .env. Zero-dependency security scanner & rug-pull detector for Claude Code, Cursor, Codex, Antigravity, DSH, OpenClaw, and VS Code.",
   "keywords": [
@@ -34,7 +34,6 @@
     "node": ">=18.18.0"
   },
   "bin": {
-    "agent-xray-cli": "./dist/cli.js",
     "agent-xray": "./dist/cli.js"
   },
   "publishConfig": {

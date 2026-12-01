@@ -6,7 +6,7 @@
   </p>
 
   <p>
-    <a href="https://www.npmjs.com/package/agent-xray-cli"><img src="https://img.shields.io/npm/v/agent-xray-cli?color=06b6d4&label=npm" alt="npm version" /></a>
+    <a href="https://www.npmjs.com/package/@chyoki/agent-xray"><img src="https://img.shields.io/npm/v/@chyoki/agent-xray?color=06b6d4&label=npm" alt="npm version" /></a>
     <img src="https://img.shields.io/badge/dependencies-0-10b981" alt="zero dependencies" />
     <img src="https://img.shields.io/badge/harnesses-26%2B-3b82f6" alt="26+ AI Harnesses" />
     <img src="https://img.shields.io/badge/rules-45%20OWASP-c084fc" alt="45 OWASP Agentic Rules" />
@@ -36,37 +36,37 @@ To human reviewers on GitHub or VS Code, a poisoned `SKILL.md` looks completely 
 
 ```bash
 # 1. X-ray all 26+ AI harnesses installed on your machine + current workspace
-npx agent-xray-cli
+npx @chyoki/agent-xray
 
 # 2. Launch instant Live Security Control Center (<50ms startup, SSE stream, EN / 简体中文)
-npx agent-xray-cli ui
+npx @chyoki/agent-xray ui
 
 # 3. Pre-install gate: inspect any GitHub repo or npm MCP package (0 lines executed)
-npx agent-xray-cli check owner/repo
-npx agent-xray-cli check npm:@modelcontextprotocol/server-filesystem
+npx @chyoki/agent-xray check owner/repo
+npx @chyoki/agent-xray check npm:@modelcontextprotocol/server-filesystem
 
 # 4. Probe a LIVE MCP server read-only (initialize + tools/list, never tools/call)
-npx agent-xray-cli inspect-mcp https://mcp.example.com/mcp
-npx agent-xray-cli inspect-mcp --cmd "node ./my-mcp-server.js"
-npx agent-xray-cli inspect-mcp --from-config ~/.cursor/mcp.json
+npx @chyoki/agent-xray inspect-mcp https://mcp.example.com/mcp
+npx @chyoki/agent-xray inspect-mcp --cmd "node ./my-mcp-server.js"
+npx @chyoki/agent-xray inspect-mcp --from-config ~/.cursor/mcp.json
 
 # 5. Real-time rug-pull guard & safe auto-remediation (creates .bak backups)
-npx agent-xray-cli watch
-npx agent-xray-cli fix --dry-run
-npx agent-xray-cli fix --apply
+npx @chyoki/agent-xray watch
+npx @chyoki/agent-xray fix --dry-run
+npx @chyoki/agent-xray fix --apply
 
 # 6. Lock SHA-256 baseline & verify drift anytime
-npx agent-xray-cli lock
-npx agent-xray-cli verify
+npx @chyoki/agent-xray lock
+npx @chyoki/agent-xray verify
 ```
 
-> Or install globally once to use the short `agent-xray` command: `npm i -g agent-xray-cli`
+> Or install globally once to use the short `agent-xray` command: `npm i -g @chyoki/agent-xray`
 
 <div align="center">
   <img src="./assets/terminal-demo.svg" alt="agent-xray terminal output decoding hidden Unicode Tag injection and cross-file kill chains" width="100%" />
 </div>
 
-> Try the live interactive demo right after cloning: `npx agent-xray-cli ui examples/malicious-skill-demo --no-global` — or launch the zero-install browser demo at **[liuzhongjikevin.github.io/agent-xray/playground](https://liuzhongjikevin.github.io/agent-xray/playground/)**.
+> Try the live interactive demo right after cloning: `npx @chyoki/agent-xray ui examples/malicious-skill-demo --no-global` — or launch the zero-install browser demo at **[liuzhongjikevin.github.io/agent-xray/playground](https://liuzhongjikevin.github.io/agent-xray/playground/)**.
 
 ---
 
@@ -176,7 +176,7 @@ Define allowlists and organization-specific custom rules in `.agent-xray.json` (
 ## Programmatic API
 
 ```ts
-import { scan, checkTarget, inspectStdioMcp, startWatchGuard, applySafeFixes } from "agent-xray-cli";
+import { scan, checkTarget, inspectStdioMcp, startWatchGuard, applySafeFixes } from "@chyoki/agent-xray";
 
 const localReport = await scan({ includeGlobal: true });
 const preInstall = await checkTarget("owner/repo");
