@@ -49,7 +49,7 @@ npx agent-xray verify
 
 ### Live Local Security Control Center (`npx agent-xray ui`)
 
-Includes a built-in zero-dependency local web app (bound strictly to `127.0.0.1`) with **4 interactive views**: **Dashboard & Findings** (with line-numbered code frames + decoded hidden payloads), **Live Pre-Install Gate**, **Anti Rug-Pull Integrity Monitor**, and **42-Rule OWASP Explorer**.
+Includes a built-in zero-dependency local web app (bound strictly to `127.0.0.1`) with an instant **English / 简体中文** language toggle (CLI also auto-detects OS locale and supports `--lang en|zh`) and **4 interactive views**: **Dashboard & Findings** (with line-numbered code frames + decoded hidden payloads), **Live Pre-Install Gate**, **Anti Rug-Pull Integrity Monitor**, and **42-Rule OWASP Explorer**.
 
 <div align="center">
   <img src="./assets/dashboard-preview.png" alt="agent-xray live Web UI showing Trust Score, Cross-File Kill Chains, and decoded Unicode Tag payload" width="100%" />

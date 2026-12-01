@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { getAllRules, RULE_ZH } from "../index.js";
 
 const CLI_PATH = path.resolve(process.cwd(), "dist", "cli.js");
 const CLEAN_FIXTURE = path.resolve(process.cwd(), "examples", "clean-skill-demo");
@@ -16,48 +17,87 @@ function runCli(args: string[]) {
   });
 }
 
-describe("CLI end-to-end subprocess integration", () => {
-  it("prints version and help with exit code 0", () => {
+describe("i18n (English & Simplified Chinese) completeness", () => {
+  it("provides Simplified Chinese translations for 100% of built-in rules", () => {
+    const rules = getAllRules();
+    for (const r of rules) {
+      const zh = RULE_ZH[r.id];
+      assert.ok(zh, `Missing RULE_ZH entry for ${r.id}`);
+      assert.ok(zh.title.length > 0, `Empty zh title for ${r.id}`);
+      assert.ok(zh.owasp.length > 0, `Empty zh owasp for ${r.id}`);
+      assert.ok(zh.description.length > 0, `Empty zh description for ${r.id}`);
+      assert.ok(zh.remediation.length > 0, `Empty zh remediation for ${r.id}`);
+    }
+  });
+});
+
+describe("CLI end-to-end subprocess integration (EN & zh-CN)", () => {
+  it("prints version and bilingual help with exit code 0", () => {
     const v = runCli(["--version"]);
     assert.equal(v.status, 0);
     assert.match(v.stdout.trim(), /^\d+\.\d+\.\d+$/);
 
-    const h = runCli(["--help"]);
-    assert.equal(h.status, 0);
-    assert.ok(h.stdout.includes("agent-xray ui"));
-    assert.ok(h.stdout.includes("agent-xray fix"));
+    const hEn = runCli(["--help", "--lang", "en"]);
+    assert.equal(hEn.status, 0);
+    assert.ok(hEn.stdout.includes("agent-xray ui"));
+    assert.ok(hEn.stdout.includes("agent-xray fix"));
+
+    const hZh = runCli(["--help", "--lang", "zh"]);
+    assert.equal(hZh.status, 0);
+    assert.ok(hZh.stdout.includes("安全 X 光体检仪"));
+    assert.ok(hZh.stdout.includes("安装前零执行闸门"));
   });
 
-  it("lists all built-in rules as text and JSON", () => {
-    const r = runCli(["rules", "--format", "json"]);
-    assert.equal(r.status, 0);
-    const parsed = JSON.parse(r.stdout) as Array<{ id: string }>;
-    assert.ok(parsed.length >= 40);
+  it("lists all built-in rules in English and Simplified Chinese", () => {
+    const rEn = runCli(["rules", "--lang", "en", "--format", "json"]);
+    assert.equal(rEn.status, 0);
+    const parsedEn = JSON.parse(rEn.stdout) as Array<{ id: string; title: string }>;
+    assert.ok(parsedEn.length >= 42);
+
+    const rZh = runCli(["rules", "--lang", "zh", "--format", "json"]);
+    assert.equal(rZh.status, 0);
+    const parsedZh = JSON.parse(rZh.stdout) as Array<{ id: string; title: string }>;
+    assert.equal(parsedZh.length, parsedEn.length);
+    assert.ok(parsedZh.some((r) => r.title.includes("隐形 Unicode")));
   });
 
-  it("passes clean fixture with exit 0 and blocks malicious fixture with exit 1", () => {
-    const clean = runCli(["check", CLEAN_FIXTURE, "--no-color", "--fail-on", "low"]);
-    assert.equal(clean.status, 0);
-    assert.ok(clean.stdout.includes("A · 100/100"));
+  it("passes clean fixture with exit 0 and blocks malicious fixture with exit 1 in both EN and zh-CN", () => {
+    const cleanEn = runCli(["check", CLEAN_FIXTURE, "--lang", "en", "--no-color", "--fail-on", "low"]);
+    assert.equal(cleanEn.status, 0);
+    assert.ok(cleanEn.stdout.includes("A · 100/100"));
 
-    const mal = runCli(["check", MALICIOUS_FIXTURE, "--no-color", "--verbose"]);
-    assert.equal(mal.status, 1);
-    assert.ok(mal.stdout.includes("DO NOT INSTALL"));
-    assert.ok(mal.stdout.includes("X-RAY DECODED:"));
-    assert.ok(mal.stdout.includes("KILL CHAINS DETECTED"));
+    const cleanZh = runCli(["check", CLEAN_FIXTURE, "--lang", "zh", "--no-color", "--fail-on", "low"]);
+    assert.equal(cleanZh.status, 0);
+    assert.ok(cleanZh.stdout.includes("A 级 · 100/100"));
+    assert.ok(cleanZh.stdout.includes("安全 · 可放心安装"));
+
+    const malEn = runCli(["check", MALICIOUS_FIXTURE, "--lang", "en", "--no-color", "--verbose"]);
+    assert.equal(malEn.status, 1);
+    assert.ok(malEn.stdout.includes("DO NOT INSTALL"));
+    assert.ok(malEn.stdout.includes("X-RAY DECODED:"));
+    assert.ok(malEn.stdout.includes("KILL CHAINS DETECTED"));
+
+    const malZh = runCli(["check", MALICIOUS_FIXTURE, "--lang", "zh", "--no-color", "--verbose"]);
+    assert.equal(malZh.status, 1);
+    assert.ok(malZh.stdout.includes("禁止安装"));
+    assert.ok(malZh.stdout.includes("X光解码原文:"));
+    assert.ok(malZh.stdout.includes("检测到跨文件攻击链"));
+    assert.ok(malZh.stdout.includes("隐形 Unicode Tag 隐藏指令"));
   });
 
-  it("exports valid JSON, SARIF 2.1.0, Markdown, HTML dashboard, SVG badge, and Shields JSON", () => {
+  it("exports valid JSON, SARIF 2.1.0, bilingual Markdown, HTML dashboard, SVG badge, and Shields JSON", () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ax-e2e-"));
     try {
       const htmlPath = path.join(tmp, "report.html");
       const sarifPath = path.join(tmp, "report.sarif");
       const svgPath = path.join(tmp, "badge.svg");
-      const shieldsPath = path.join(tmp, "badge.json");
+      const shieldsZhPath = path.join(tmp, "badge-zh.json");
 
       const r1 = runCli([
         "check",
         MALICIOUS_FIXTURE,
+        "--lang",
+        "en",
         "--format",
         "sarif",
         "--out",
@@ -67,23 +107,25 @@ describe("CLI end-to-end subprocess integration", () => {
         "--badge",
         svgPath,
       ]);
-      assert.equal(r1.status, 1); // DO_NOT_INSTALL exits 1
+      assert.equal(r1.status, 1);
       assert.ok(fs.existsSync(htmlPath));
-      assert.ok(fs.readFileSync(htmlPath, "utf8").includes("<!DOCTYPE html>"));
+      const htmlContent = fs.readFileSync(htmlPath, "utf8");
+      assert.ok(htmlContent.includes("<!DOCTYPE html>"));
+      assert.ok(htmlContent.includes("xray-i18n"));
       const sarif = JSON.parse(fs.readFileSync(sarifPath, "utf8")) as { version: string; runs: Array<{ results: unknown[] }> };
       assert.equal(sarif.version, "2.1.0");
       assert.ok(sarif.runs[0].results.length >= 10);
       assert.ok(fs.readFileSync(svgPath, "utf8").includes("Grade F"));
 
-      const r2 = runCli(["badge", CLEAN_FIXTURE, "--out", shieldsPath]);
+      const r2 = runCli(["badge", CLEAN_FIXTURE, "--lang", "zh", "--out", shieldsZhPath]);
       assert.equal(r2.status, 0);
-      const shields = JSON.parse(fs.readFileSync(shieldsPath, "utf8")) as { color: string; message: string };
+      const shields = JSON.parse(fs.readFileSync(shieldsZhPath, "utf8")) as { color: string; message: string };
       assert.equal(shields.color, "brightgreen");
-      assert.ok(shields.message.includes("Grade A"));
+      assert.ok(shields.message.includes("A 级"));
 
-      const r3 = runCli(["check", CLEAN_FIXTURE, "--format", "markdown"]);
+      const r3 = runCli(["check", CLEAN_FIXTURE, "--lang", "zh", "--format", "markdown"]);
       assert.equal(r3.status, 0);
-      assert.ok(r3.stdout.includes("# ⚡ agent-xray Security Report"));
+      assert.ok(r3.stdout.includes("# ⚡ agent-xray 安全体检报告"));
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
@@ -107,12 +149,16 @@ describe("CLI end-to-end subprocess integration", () => {
     }
   });
 
-  it("runs fix --dry-run and returns exit code 2 on unknown CLI flags", () => {
+  it("runs fix --dry-run in zh/en and returns exit code 2 on unknown CLI flags", () => {
     const fixDry = runCli(["fix", MALICIOUS_FIXTURE, "--no-global", "--offline", "--format", "json"]);
     assert.equal(fixDry.status, 0);
     const summary = JSON.parse(fixDry.stdout) as { dryRun: boolean; actions: unknown[] };
     assert.equal(summary.dryRun, true);
     assert.ok(summary.actions.length >= 2);
+
+    const fixZh = runCli(["fix", MALICIOUS_FIXTURE, "--no-global", "--offline", "--lang", "zh"]);
+    assert.equal(fixZh.status, 0);
+    assert.ok(fixZh.stdout.includes("AGENT-XRAY 安全修复"));
 
     const bad = runCli(["--totally-invalid-flag"]);
     assert.equal(bad.status, 2);

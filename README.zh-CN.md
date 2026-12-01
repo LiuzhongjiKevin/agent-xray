@@ -49,10 +49,10 @@ npx agent-xray verify
 
 ### 本地实时交互式 Web 控制中心（`npx agent-xray ui`）
 
-零外部依赖内置本地 Web 安全中心，包含 **仪表盘与带行号代码上下文审查**、**在线粘贴 URL 安装前审查**、**防 Rug-Pull 锁校验** 与 **42 条 OWASP 规则检索** 四大模块：
+零外部依赖内置本地 Web 安全中心，原生支持 **简体中文 / English 一键切换**（CLI 也自动跟随系统语言，并支持 `--lang zh` / `--lang en`），包含 **安全仪表盘与带行号代码框审查**、**在线粘贴 URL 安装前审查**、**防 Rug-Pull 锁校验** 与 **42 条 OWASP 规则检索** 四大模块：
 
 <div align="center">
-  <img src="./assets/dashboard-preview.png" alt="agent-xray 实时 Web 安全中心界面预览：展示信任分、跨文件攻击链与隐形 Unicode 原文解码" width="100%" />
+  <img src="./assets/dashboard-preview-zh.png" alt="agent-xray 简体中文实时 Web 安全中心界面预览：展示信任分、跨文件攻击链与隐形 Unicode 原文解码" width="100%" />
 </div>
 
 > 克隆本仓库后可直接体验完整交互界面：`npx agent-xray ui examples/malicious-skill-demo --no-global`

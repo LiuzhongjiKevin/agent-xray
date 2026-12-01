@@ -19,13 +19,15 @@ describe("live Web UI server (agent-xray ui)", () => {
     try {
       assert.ok(handle.url.startsWith("http://127.0.0.1:"));
 
-      // GET / (HTML)
+      // GET / (HTML with bilingual EN + zh-CN bundle)
       const htmlRes = await fetch(handle.url);
       assert.equal(htmlRes.status, 200);
       const html = await htmlRes.text();
       assert.ok(html.includes("AGENT-XRAY"));
       assert.ok(html.includes("Pre-Install Gate"));
-      assert.ok(html.includes("Anti Rug-Pull"));
+      assert.ok(html.includes("安装前审查闸门"));
+      assert.ok(html.includes("防 Rug-Pull 锁"));
+      assert.ok(html.includes("xray-i18n"));
 
       // GET /api/health
       const healthRes = await fetch(`${handle.url}/api/health`);

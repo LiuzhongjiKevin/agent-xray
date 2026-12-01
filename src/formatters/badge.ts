@@ -1,3 +1,4 @@
+import type { Locale } from "../i18n.js";
 import type { Grade, ScanReport } from "../types.js";
 
 function gradeColor(grade: Grade): { hex: string; shieldsColor: string } {
@@ -18,11 +19,11 @@ function gradeColor(grade: Grade): { hex: string; shieldsColor: string } {
 /**
  * Generates a crisp, self-contained SVG Trust Badge for repository READMEs.
  */
-export function formatSvgBadge(report: ScanReport): string {
+export function formatSvgBadge(report: ScanReport, locale: Locale = "en"): string {
   const { grade, score } = report.summary;
   const { hex } = gradeColor(grade);
   const leftText = "agent-xray";
-  const rightText = `Grade ${grade} · ${score}/100`;
+  const rightText = locale === "zh" ? `${grade} 级 · ${score}/100` : `Grade ${grade} · ${score}/100`;
   const leftWidth = 86;
   const rightWidth = 116;
   const totalWidth = leftWidth + rightWidth;
@@ -43,7 +44,7 @@ export function formatSvgBadge(report: ScanReport): string {
     <rect x="${leftWidth}" width="${rightWidth}" height="24" fill="${hex}"/>
     <rect width="${totalWidth}" height="24" fill="url(#g)"/>
   </g>
-  <g fill="#fff" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" font-weight="600">
+  <g fill="#fff" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,PingFang SC,Microsoft YaHei,Helvetica,Arial,sans-serif" font-size="11" font-weight="600">
     <text x="${leftWidth / 2}" y="16" fill="#e2e8f0">${leftText}</text>
     <text x="${leftWidth + rightWidth / 2}" y="16" fill="#0b1120">${rightText}</text>
   </g>
@@ -54,14 +55,14 @@ export function formatSvgBadge(report: ScanReport): string {
 /**
  * Generates a Shields.io dynamic endpoint JSON payload.
  */
-export function formatShieldsJson(report: ScanReport): string {
+export function formatShieldsJson(report: ScanReport, locale: Locale = "en"): string {
   const { grade, score } = report.summary;
   const { shieldsColor } = gradeColor(grade);
   return JSON.stringify(
     {
       schemaVersion: 1,
       label: "agent-xray",
-      message: `Grade ${grade} (${score}/100)`,
+      message: locale === "zh" ? `${grade} 级 (${score}/100)` : `Grade ${grade} (${score}/100)`,
       color: shieldsColor,
     },
     null,

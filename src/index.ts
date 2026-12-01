@@ -13,6 +13,18 @@ export { formatHtmlReport } from "./formatters/html.js";
 export { formatMarkdownReport } from "./formatters/markdown.js";
 export { formatSarifReport } from "./formatters/sarif.js";
 export { formatTerminalReport, formatVerifyReport } from "./formatters/terminal.js";
+export {
+  getLocalizedFindingText,
+  HARNESS_LABELS_ZH,
+  localizeHarness,
+  localizeRule,
+  localizeVerdict,
+  resolveLocale,
+  RULE_ZH,
+  SEVERITY_LABELS_ZH,
+  type Locale,
+  type LocalizedRuleText,
+} from "./i18n.js";
 export { createLockfile, getDefaultLockPath, verifyLockfile } from "./lock.js";
 export { checkTarget, parseCheckTarget } from "./remote.js";
 export { getAllRules, RULES } from "./rules.js";
