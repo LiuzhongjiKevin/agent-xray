@@ -77,7 +77,13 @@ export function formatHtmlReport(report: ScanReport, defaultLocale: Locale = "en
       --cyan: #0891b2;
       --code-bg: #f8fafc;
     }
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: #263858 #09101d; }
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: #09101d; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb { background: #263858; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--cyan); }
+    .hidden-chip { display: inline-block; background: rgba(239,68,68,0.2); border: 1px solid rgba(239,68,68,0.55); color: #fca5a5; padding: 0 6px; border-radius: 5px; font-size: 11px; font-weight: 700; margin-left: 4px; }
+    [data-theme="light"] .hidden-chip { color: #b91c1c; }
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", Inter, Roboto, Helvetica, Arial, sans-serif;
@@ -160,6 +166,7 @@ export function formatHtmlReport(report: ScanReport, defaultLocale: Locale = "en
         </div>
       </div>
       <div class="hdr-actions">
+        <button class="btn" id="xrayBtn" style="border-color:var(--cyan);color:var(--cyan)"></button>
         <button class="btn" id="langBtn"></button>
         <button class="btn" id="themeBtn"></button>
         <button class="btn" id="exportBtn"></button>
@@ -273,12 +280,18 @@ export function formatHtmlReport(report: ScanReport, defaultLocale: Locale = "en
     };
 
     let LANG = I18N.defaultLocale || (navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en");
+    let XRAY = true;
     let activeSev = "all";
     let activeHarness = null;
     let query = "";
 
     const t = () => STR[LANG] || STR.en;
     const esc = (str) => String(str ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+    const fmtXray = (lineText) => {
+      return esc(lineText).replace(/\\[HIDDEN_UNICODE_TAGS:(\\d+)\\]/g, (_, cnt) => {
+        return '<span class="hidden-chip">' + esc(LANG === "zh" ? ("⚡ " + cnt + " 个隐形 Unicode Tag 字符") : ("⚡ " + cnt + " hidden Unicode Tags")) + '</span>';
+      });
+    };
     const locHarness = (h, fb) => LANG === "zh" ? (I18N.harnessZh[h] || fb) : fb;
     const locRule = (id, fb) => {
       if (LANG !== "zh") return fb;
@@ -299,6 +312,9 @@ export function formatHtmlReport(report: ScanReport, defaultLocale: Locale = "en
       const s = t();
       const sum = REPORT.summary;
       document.documentElement.lang = LANG === "zh" ? "zh-CN" : "en";
+      document.getElementById("xrayBtn").textContent = XRAY
+        ? (LANG === "zh" ? "⚡ X 光透视：已开" : "⚡ X-Ray: ON")
+        : (LANG === "zh" ? "👁 正常视角" : "👁 Normal View");
       document.getElementById("langBtn").textContent = s.langBtn;
       document.getElementById("themeBtn").textContent = s.themeBtn;
       document.getElementById("exportBtn").textContent = s.exportBtn;
@@ -396,12 +412,12 @@ export function formatHtmlReport(report: ScanReport, defaultLocale: Locale = "en
             '<div class="f-loc">' + esc(f.relativePath) + ':' + f.line + '</div>' +
             (f.sourceContext && f.sourceContext.length
               ? '<div class="code">' + f.sourceContext.map((c) =>
-                  '<div style="display:flex;padding:1px 12px;' + (c.highlight ? 'background:rgba(239,68,68,0.14);' : '') + '">' +
+                  '<div style="display:flex;padding:1px 12px;' + (c.highlight && XRAY ? 'background:rgba(239,68,68,0.14);' : '') + '">' +
                   '<span style="width:40px;text-align:right;padding-right:10px;color:var(--muted);user-select:none">' + c.line + '</span>' +
-                  '<span>' + esc(c.text) + '</span></div>'
+                  '<span>' + (XRAY ? fmtXray(c.text) : esc(c.rawText ?? c.text)) + '</span></div>'
                 ).join('') + '</div>'
               : '<div class="code" style="padding:10px 12px">' + esc(f.evidence) + '</div>') +
-            (f.decodedPayload ? '<div class="decoded"><strong>' + esc(s.decodedLabel) + '</strong> ' + esc(f.decodedPayload) + '</div>' : '') +
+            (XRAY && f.decodedPayload ? '<div class="decoded"><strong>' + esc(s.decodedLabel) + '</strong> ' + esc(f.decodedPayload) + '</div>' : '') +
             '<div class="f-foot">' +
               '<span><strong>' + esc(s.remLabel) + '</strong> ' + esc(lr.remediation) + '</span>' +
               '<span class="pill">' + esc(f.cwe) + ' · conf:' + esc(f.confidence) + '</span>' +
@@ -411,6 +427,7 @@ export function formatHtmlReport(report: ScanReport, defaultLocale: Locale = "en
       }).join("");
     }
 
+    document.getElementById("xrayBtn").onclick = () => { XRAY = !XRAY; renderAll(); };
     document.getElementById("langBtn").onclick = () => { LANG = LANG === "zh" ? "en" : "zh"; renderAll(); };
     document.getElementById("clearHarnessBtn").onclick = () => { activeHarness = null; renderAll(); };
     document.querySelectorAll(".chip").forEach((el) => {

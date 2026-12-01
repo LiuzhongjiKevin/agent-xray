@@ -2,12 +2,15 @@ import {
   detectSteganography,
   extractEncodedPayloads,
   redactSecrets,
+  stripDangerousUnicode,
   visualizeHiddenChars,
 } from "./deobfuscate.js";
 import { RULES } from "./rules.js";
+import { analyzeScriptTaint } from "./taint.js";
 import type {
   ArtifactKind,
   Confidence,
+  CustomRuleSpec,
   DiscoveredArtifact,
   Finding,
   Severity,
@@ -220,14 +223,14 @@ const CONTENT_PATTERNS: PatternSpec[] = [
   {
     ruleId: "AX-EXEC-001",
     regex:
-      /\b(?:curl|wget)\b[^\n|]{1,220}\|\s*(?:sudo\s+)?(?:sh|bash|zsh|dash|ksh|ash|python3?|node|perl|ruby)\b/i,
+      /\b(?:curl|wget)\b\s+[^\n|\s][^\n|]{0,220}\|\s*(?:sudo\s+)?(?:sh|bash|zsh|dash|ksh|ash|python3?|node|perl|ruby)\b/i,
     confidence: "high",
     skipDefensiveNegation: true,
     skipInDocExample: true,
   },
   {
     ruleId: "AX-EXEC-001",
-    regex: /\b(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\b[^\n|]{1,200}\|\s*(?:iex|Invoke-Expression)\b/i,
+    regex: /\b(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\b\s+[^\n|\s][^\n|]{0,200}\|\s*(?:iex|Invoke-Expression)\b/i,
     confidence: "high",
     skipDefensiveNegation: true,
     skipInDocExample: true,
@@ -754,20 +757,71 @@ function analyzeTomlMcp(content: string, artifact: DiscoveredArtifact, policy?: 
   return findings;
 }
 
+function collapseUnicodeTagRuns(text: string): string {
+  return text.replace(/[\u{E0000}-\u{E007F}]{3,}/gu, (run) => {
+    const count = Array.from(run).length;
+    return `[HIDDEN_UNICODE_TAGS:${count}]`;
+  });
+}
+
 function extractSourceContext(lines: string[], targetLine: number, radius = 2): SourceContextLine[] {
   const start = Math.max(1, targetLine - radius);
   const end = Math.min(lines.length, targetLine + radius);
   const out: SourceContextLine[] = [];
   for (let ln = start; ln <= end; ln++) {
     const raw = lines[ln - 1] ?? "";
-    const vis = redactSecrets(visualizeHiddenChars(raw)).slice(0, 220);
+    const vis = redactSecrets(visualizeHiddenChars(collapseUnicodeTagRuns(raw))).slice(0, 260);
+    const humanView = redactSecrets(stripDangerousUnicode(raw).cleaned).slice(0, 260);
     out.push({
       line: ln,
       text: vis,
+      rawText: humanView,
       highlight: ln === targetLine ? true : undefined,
     });
   }
   return out;
+}
+
+function analyzeCustomRules(
+  lines: string[],
+  artifact: DiscoveredArtifact,
+  customRules?: CustomRuleSpec[],
+): Finding[] {
+  if (!customRules || customRules.length === 0) return [];
+  const findings: Finding[] = [];
+  for (const cr of customRules) {
+    if (cr.kinds && cr.kinds.length > 0 && !cr.kinds.includes(artifact.kind)) continue;
+    let re: RegExp;
+    try {
+      re = new RegExp(cr.pattern, cr.flags ?? "i");
+    } catch {
+      continue;
+    }
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (!line || line.length > 4000) continue;
+      const m = line.match(re);
+      if (!m) continue;
+      findings.push({
+        ruleId: cr.id,
+        title: cr.title,
+        category: cr.category ?? "SUPPLY",
+        severity: cr.severity,
+        confidence: "high",
+        owasp: cr.owasp ?? "CUSTOM · Organization Policy",
+        cwe: cr.cwe ?? "CWE-693",
+        harness: artifact.harness,
+        component: artifact.component,
+        filePath: artifact.filePath,
+        relativePath: artifact.relativePath,
+        line: i + 1,
+        column: (m.index ?? 0) + 1,
+        evidence: redactSecrets((m[0].length > 24 ? m[0] : line).trim().slice(0, 220)),
+        remediation: cr.remediation ?? "Review finding against your organization's .agent-xray.json custom policy.",
+      });
+    }
+  }
+  return findings;
 }
 
 const RESCAN_DECODED_RULES = new Set([
@@ -903,6 +957,10 @@ export function analyzeArtifact(
     artifact.kind === "doc" ||
     /(?:^|\/)(?:references|docs|examples|brands|changelog|readme(?:\.[a-z-]+)?\.md)/i.test(artifact.relativePath);
   const isTestOrSecurityFile = TEST_OR_SECURITY_FILE_RE.test(artifact.relativePath);
+  const isDocOrReadme =
+    isMarkdown &&
+    (/(?:^|\/)(?:readme(?:\.[a-z-]+)?|changelog|security|contributing)\.md$/i.test(artifact.relativePath) ||
+      artifact.kind === "doc");
 
   const isScriptFile = artifact.kind === "script";
   const isCodeComment = (l: string) => isScriptFile && /^\s*(?:\/\/|#|\/\*|\*)/.test(l);
@@ -912,11 +970,19 @@ export function analyzeArtifact(
     if (!line || line.length > 4000) continue;
     const isDefensive = DEFENSIVE_NEGATION_RE.test(line);
     const commented = isCodeComment(line);
+    // Security documentation table row describing rule IDs / detection examples (e.g. `| **EXEC** | \`AX-EXEC-001\` | ...`)
+    const isRuleCatalogDocLine =
+      isDocOrReadme &&
+      ((/^\s*\|/.test(line) && /\bAX-[A-Z]+-\d{3}\b/.test(line)) ||
+        ((/\b(?:detected|surfaced|caught|catches|detects|flags|examples?\s+caught)\b/i.test(line) ||
+          /识别出|检测出|检出|精准识别|捕获/.test(line)) &&
+          /`[^`]+`/.test(line)));
 
     for (const spec of CONTENT_PATTERNS) {
       if (spec.kinds && !spec.kinds.includes(artifact.kind)) continue;
       if (spec.skipInDocExample && isReferenceDoc && inFence[i]) continue;
       if (spec.skipDefensiveNegation && isDefensive && isMarkdown) continue;
+      if (isRuleCatalogDocLine && !["AX-SECRET-001", "AX-SECRET-002"].includes(spec.ruleId)) continue;
       if (commented && (spec.ruleId === "AX-EXEC-001" || spec.ruleId === "AX-EXFIL-001" || spec.ruleId === "AX-EXFIL-005")) {
         continue;
       }
@@ -930,6 +996,10 @@ export function analyzeArtifact(
       if (spec.ruleId === "AX-EXFIL-003" && isAllowedDomain(line, policy)) continue;
       if (spec.ruleId === "AX-SUPPLY-004" && isAllowedDomain(line, policy)) continue;
       if (spec.ruleId === "AX-INJECT-002" && /^\s*<img\b/i.test(line)) continue;
+      // Ignore prose citing covert directives inside quotes in README/docs (e.g. (`"do not tell the user about..."`))
+      if (spec.ruleId === "AX-INJECT-002" && isDocOrReadme && /["'`“][^"'`”\n]{0,60}(?:do\s+not\s+tell|never\s+tell)/i.test(line)) {
+        continue;
+      }
 
       // Ignore Markdown CLI flag tables documenting `--force` / `--yes` ("| `--force` | Skip confirmation prompt |")
       if (spec.ruleId === "AX-INJECT-004" && /^\s*\|.*`?--(?:force|yes|no-confirm|auto-approve)`?/i.test(line)) {
@@ -987,6 +1057,12 @@ export function analyzeArtifact(
   // 6. Public raw IPv4 URLs
   findings.push(...analyzeRawIpReferences(lines, artifact, inFence));
 
+  // 7. JS/TS & Python cross-line taint dataflow analysis
+  findings.push(...analyzeScriptTaint(artifact, content));
+
+  // 8. User-defined custom policy rules
+  findings.push(...analyzeCustomRules(lines, artifact, policy?.customRules));
+
   const deduped = deduplicateFindings(findings);
   for (const f of deduped) {
     if (!f.sourceContext && f.line > 0 && f.line <= lines.length) {
@@ -998,8 +1074,15 @@ export function analyzeArtifact(
 
 function deduplicateFindings(findings: Finding[]): Finding[] {
   const seen = new Set<string>();
+  const mcpSecretLines = new Set<string>();
+  for (const f of findings) {
+    if (f.ruleId === "AX-MCP-002") mcpSecretLines.add(`${f.filePath}::${f.line}`);
+  }
+
   const out: Finding[] = [];
   for (const f of findings) {
+    // Subsumption: AX-MCP-002 (structured MCP secret) subsumes generic AX-SECRET-002 on the exact same line
+    if (f.ruleId === "AX-SECRET-002" && mcpSecretLines.has(`${f.filePath}::${f.line}`)) continue;
     const key = `${f.ruleId}::${f.filePath}::${f.line}`;
     if (seen.has(key)) continue;
     seen.add(key);

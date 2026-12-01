@@ -26,8 +26,19 @@ export {
   type LocalizedRuleText,
 } from "./i18n.js";
 export { createLockfile, getDefaultLockPath, verifyLockfile } from "./lock.js";
+export {
+  auditLiveMcpTools,
+  inspectHttpMcp,
+  inspectMcpConfigFile,
+  inspectStdioMcp,
+  splitCommandLine,
+  type LiveMcpTool,
+  type McpInspectReport,
+} from "./mcp-inspect.js";
 export { checkTarget, parseCheckTarget } from "./remote.js";
 export { getAllRules, RULES } from "./rules.js";
 export { computeTrustScore, loadUserPolicy, scan, TOOL_VERSION } from "./scanner.js";
 export { startUiServer, type UiServerHandle, type UiServerOptions } from "./server.js";
+export { analyzeScriptTaint } from "./taint.js";
+export { startWatchGuard, type WatchEvent, type WatchHandle } from "./watch.js";
 export * from "./types.js";

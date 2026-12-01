@@ -8,8 +8,21 @@ import { formatHtmlReport } from "./formatters/html.js";
 import { formatMarkdownReport } from "./formatters/markdown.js";
 import { formatSarifReport } from "./formatters/sarif.js";
 import { formatTerminalReport, formatVerifyReport } from "./formatters/terminal.js";
-import { localizeRule, resolveLocale, SEVERITY_LABELS_ZH, type Locale } from "./i18n.js";
+import {
+  getLocalizedFindingText,
+  localizeRule,
+  resolveLocale,
+  SEVERITY_LABELS_ZH,
+  type Locale,
+} from "./i18n.js";
 import { createLockfile, getDefaultLockPath, verifyLockfile } from "./lock.js";
+import {
+  inspectHttpMcp,
+  inspectMcpConfigFile,
+  inspectStdioMcp,
+  splitCommandLine,
+  type McpInspectReport,
+} from "./mcp-inspect.js";
 import { checkTarget } from "./remote.js";
 import { getAllRules } from "./rules.js";
 import { loadUserPolicy, scan, TOOL_VERSION } from "./scanner.js";
@@ -17,13 +30,27 @@ import { startUiServer } from "./server.js";
 import {
   HARNESS_LABELS,
   SEVERITY_ORDER,
+  type CustomRuleSpec,
   type HarnessId,
   type ScanReport,
   type Severity,
 } from "./types.js";
+import { startWatchGuard } from "./watch.js";
 
 interface ParsedCli {
-  command: "scan" | "check" | "lock" | "verify" | "fix" | "ui" | "rules" | "badge" | "help" | "version";
+  command:
+    | "scan"
+    | "check"
+    | "inspect-mcp"
+    | "watch"
+    | "lock"
+    | "verify"
+    | "fix"
+    | "ui"
+    | "rules"
+    | "badge"
+    | "help"
+    | "version";
   positional: string[];
   format: "pretty" | "json" | "sarif" | "markdown";
   lang?: string;
@@ -32,6 +59,9 @@ interface ParsedCli {
   lockFile?: string;
   outFile?: string;
   configPath?: string;
+  rulesFile?: string;
+  fromConfig?: string;
+  mcpCmd?: string;
   cwd?: string;
   includeGlobal: boolean;
   harnesses?: HarnessId[];
@@ -54,95 +84,84 @@ function printHelp(locale: Locale): void {
   if (locale === "zh") {
     console.log(`
 ⚡ agent-xray v${TOOL_VERSION}
-   AI Agent 技能、MCP Server、Hooks 与规则文件的安全 X 光体检仪与防 Rug-Pull 锁工具
+   AI Agent 技能、MCP Server、Hooks 与规则文件的安全 X 光体检仪、污点分析与防 Rug-Pull 守卫
 
 用法
-  agent-xray [scan] [路径...] [选项]         扫描本机所有已装 AI 工具 + 当前工作区（或指定路径）
-  agent-xray check <目标> [选项]             安装前零执行闸门：审查 GitHub 仓库、npm 包、URL 或本地目录
-  agent-xray ui [路径...] [--port 4319]      启动本地实时交互式 Web 安全控制中心（支持中英切换）
-  agent-xray fix [路径...] [--apply]         安全修复隐藏 Unicode、锁定 MCP 版本、密钥环境变量化
-  agent-xray lock [路径...] [--out <文件>]   生成 SHA-256 基线锁，防止上游静默投毒（Rug Pull）
-  agent-xray verify [--lock <文件>]          对比基线锁校验文件与 MCP/Hook 结构篡改
-  agent-xray badge [路径] [--out <文件>]     生成 SVG / Shields.io 安全信任徽章
-  agent-xray rules                           查看全部 42 条内置安全规则（对齐 OWASP Agentic Top 10）
-
-安装前审查示例（0 行代码执行）
-  agent-xray check https://github.com/owner/repo
-  agent-xray check owner/repo
-  agent-xray check npm:@modelcontextprotocol/server-filesystem
-  agent-xray check ./my-skill
+  agent-xray [scan] [路径...] [选项]              扫描本机 26+ AI 工具 + 当前工作区（或指定路径）
+  agent-xray check <目标> [选项]                  安装前零执行闸门：审查 GitHub / npm / URL / 本地目录
+  agent-xray inspect-mcp <URL|--cmd|--from-config> 只读 JSON-RPC 探测实时 MCP Server 工具描述投毒
+  agent-xray watch [路径...] [选项]               实时监控目录变更，秒级拦截静默投毒与未授权篡改
+  agent-xray ui [路径...] [--port 4319]           秒开本地交互式 Web 控制中心（含 X 光透视切换 & SSE 进度）
+  agent-xray fix [路径...] [--apply]              安全修复隐藏 Unicode、锁定 MCP 版本、密钥环境变量化
+  agent-xray lock [路径...] [--out <文件>]        生成 SHA-256 基线锁，防止上游静默投毒（Rug Pull）
+  agent-xray verify [--lock <文件>]               对比基线锁校验文件与 MCP/Hook 结构篡改
+  agent-xray badge [路径] [--out <文件>]          生成 SVG / Shields.io 安全信任徽章
+  agent-xray rules                                查看全部 45 条内置规则（OWASP Agentic Top 10）
 
 常用选项
-  -l, --lang <zh|en>                     界面与报告语言（默认自动检测系统语言，支持 zh / en）
+  -l, --lang <zh|en>                     界面与报告语言（默认自动检测系统语言）
   --format <pretty|json|sarif|markdown>  输出格式（默认: pretty）
-  --html <文件>                          导出单文件离线交互式 HTML 仪表盘（内置中英切换）
+  --html <文件>                          导出单文件离线交互式 HTML 仪表盘（支持 X 光切换 + 中英切换）
   --badge <文件>                         同时生成 SVG (.svg) 或 Shields.io JSON (.json) 徽章
   --out <文件>                           将报告 / 锁文件 / 徽章写入指定文件
-  --harness <列表>                       指定扫描范围（逗号分隔）: claude-code,cursor,codex,
-                                         antigravity,agents-universal,dsh,openclaw,windsurf,vscode,project
-  --cwd <目录>                           指定工作区目录（默认当前目录）
+  --harness <列表>                       指定扫描范围（支持 26 种工具，逗号分隔）
+  --config <文件>                        指定 .agent-xray.json 策略文件（支持 customRules）
+  --rules-file <文件>                    加载额外自定义规则 JSON 文件
+  --cmd <命令>                           inspect-mcp 启动的本地 stdio MCP 命令
+  --from-config <mcp.json>               inspect-mcp 批量探测配置文件里的全部 MCP Server
   --no-global                            跳过用户家目录工具，仅扫描工作区或指定路径
   --min-severity <级别>                  最低展示级别: info|low|medium|high|critical
   --fail-on <级别>                       存在 >= 该级别风险时退出码为 1（CI/CD 门禁）
-  --ignore-rule <规则列表>               忽略指定规则 ID（逗号分隔，如 AX-MCP-001）
-  --config <文件>                        指定 .agent-xray.json 白名单策略文件
-  --apply                                在 fix 中实际写入修复（默认 --dry-run 仅预览，写入前自动备份 .bak）
-  --offline                              fix 时跳过 npm 在线最新版本查询
-  --port <端口>                          ui 服务端口（默认 4319，仅绑定 127.0.0.1）
-  --no-open                              启动 ui 时不自动打开浏览器
-  --llm                                  可选：调用兼容 OpenAI 的大模型进行语义二次复核
-  -v, --verbose                          展示带行号代码上下文帧与完整修复建议
+  --ignore-rule <规则列表>               忽略指定规则 ID（逗号分隔）
+  --apply / --dry-run                    fix 是否实际写入（默认预览，写入前自动备份 .bak）
+  --port <端口> / --no-open              ui 服务端口（默认 4319，仅绑定 127.0.0.1）
+  --llm                                  可选：调用兼容 OpenAI 的大模型语义复核
+  -v, --verbose                          展示带行号代码框与完整修复建议
   --no-color                             禁用终端 ANSI 配色
-  -h, --help                             显示此帮助信息
-  -V, --version                          显示版本号
+  -h, --help / -V, --version             显示帮助 / 版本号
 `);
     return;
   }
 
   console.log(`
 ⚡ agent-xray v${TOOL_VERSION}
-   X-ray your AI Agent skills, MCP servers, hooks, and rules before they read your .env.
+   X-ray your AI Agent skills, MCP servers, hooks, and scripts before they read your .env.
 
 USAGE
-  agent-xray [scan] [paths...] [options]     Scan installed harnesses + workspace (or given paths)
-  agent-xray check <target> [options]        Pre-install gate for GitHub repo, npm pkg, URL, or folder
-  agent-xray ui [paths...] [--port 4319]     Launch live local Web Security Control Center (EN / 简体中文)
-  agent-xray fix [paths...] [--apply]        Safely strip hidden Unicode, pin MCPs, externalize secrets
-  agent-xray lock [paths...] [--out <file>]  Create SHA-256 baseline to catch silent rug pulls
-  agent-xray verify [--lock <file>]          Verify current setup against baseline lockfile
-  agent-xray badge [path] [--out <file>]     Generate SVG / Shields.io Trust Badge
-  agent-xray rules                           List all 42 built-in security rules (OWASP Agentic aligned)
-
-PRE-INSTALL CHECK TARGETS
-  agent-xray check https://github.com/owner/repo
-  agent-xray check owner/repo
-  agent-xray check npm:@modelcontextprotocol/server-filesystem
-  agent-xray check https://raw.githubusercontent.com/.../SKILL.md
-  agent-xray check ./my-skill
+  agent-xray [scan] [paths...] [options]             Scan 26+ installed AI harnesses + workspace
+  agent-xray check <target> [options]                Zero-execution pre-install gate (GitHub/npm/URL/local)
+  agent-xray inspect-mcp <url|--cmd|--from-config>   Read-only live JSON-RPC MCP tool-poisoning probe
+  agent-xray watch [paths...] [options]              Real-time directory guard for instant rug-pull alerts
+  agent-xray ui [paths...] [--port 4319]             Instant Live Web Control Center (X-Ray view + SSE + Auto-Fix)
+  agent-xray fix [paths...] [--apply]                Safely strip Unicode, pin MCPs, externalize secrets (.bak)
+  agent-xray lock [paths...] [--out <file>]          Create SHA-256 baseline lockfile
+  agent-xray verify [--lock <file>]                  Verify current setup against baseline lockfile
+  agent-xray badge [path] [--out <file>]             Generate SVG / Shields.io Trust Badge
+  agent-xray rules                                   List all 45 built-in OWASP Agentic rules
 
 OPTIONS
-  -l, --lang <en|zh>                     Output language: en (English) or zh (简体中文), auto-detected by default
+  -l, --lang <en|zh>                     Output language: en or zh (auto-detected by default)
   --format <pretty|json|sarif|markdown>  Output format (default: pretty)
-  --html <file>                          Write self-contained interactive HTML dashboard
+  --html <file>                          Write self-contained offline interactive HTML dashboard
   --badge <file>                         Also write SVG (.svg) or Shields.io JSON (.json) badge
   --out <file>                           Write report / lockfile / badge to file
-  --harness <list>                       Comma-separated harnesses: claude-code,cursor,codex,
-                                         antigravity,agents-universal,dsh,openclaw,windsurf,vscode,project
+  --harness <list>                       Comma-separated harness filter (26 supported)
+  --config <file>                        Path to .agent-xray.json policy file (supports customRules)
+  --rules-file <file>                    Load extra custom rules JSON array file
+  --cmd <command>                        Stdio MCP server command for \`inspect-mcp\`
+  --from-config <mcp.json>               Probe every MCP server declared in a config file
   --cwd <dir>                            Workspace directory to scan (default: current directory)
   --no-global                            Skip home-directory harnesses; scan workspace/paths only
   --min-severity <level>                 Filter output: info|low|medium|high|critical
-  --fail-on <level>                      Exit code 1 if any finding >= level (ideal for CI/CD)
-  --ignore-rule <ids>                    Comma-separated rule IDs to suppress (e.g. AX-MCP-001)
-  --config <file>                        Path to .agent-xray.json policy file
-  --apply                                Apply safe remediations in \`fix\` (default is --dry-run)
+  --fail-on <level>                      Exit code 1 if any finding >= level (CI/CD gate)
+  --ignore-rule <ids>                    Comma-separated rule IDs to suppress
+  --apply / --dry-run                    Apply remediations in \`fix\` (default: dry-run)
   --offline                              Skip npm version lookups during \`fix\`
-  --port <num>                           Port for \`ui\` server (default: 4319, binds 127.0.0.1 only)
-  --no-open                              Do not auto-open browser when starting \`ui\`
+  --port <num> / --no-open               Port for \`ui\` (default: 4319, 127.0.0.1 only)
   --llm                                  Optional semantic second opinion via OpenAI-compatible API
   --verbose, -v                          Show line-numbered code frames + full remediation advice
   --no-color                             Disable ANSI colors
-  -h, --help                             Show this help message
-  -V, --version                          Show version
+  -h, --help / -V, --version             Show help / version
 `);
 }
 
@@ -153,8 +172,25 @@ function parseArgs(argv: string[]): ParsedCli {
 
   if (args.length > 0 && !args[0].startsWith("-")) {
     const first = args[0].toLowerCase();
-    if (["scan", "check", "lock", "verify", "fix", "ui", "serve", "rules", "badge", "help", "version"].includes(first)) {
-      command = (first === "serve" ? "ui" : first) as ParsedCli["command"];
+    if (
+      [
+        "scan",
+        "check",
+        "inspect-mcp",
+        "scan-mcp",
+        "watch",
+        "lock",
+        "verify",
+        "fix",
+        "ui",
+        "serve",
+        "rules",
+        "badge",
+        "help",
+        "version",
+      ].includes(first)
+    ) {
+      command = (first === "serve" ? "ui" : first === "scan-mcp" ? "inspect-mcp" : first) as ParsedCli["command"];
       startIdx = 1;
     }
   }
@@ -223,6 +259,15 @@ function parseArgs(argv: string[]): ParsedCli {
         break;
       case "--config":
         parsed.configPath = next();
+        break;
+      case "--rules-file":
+        parsed.rulesFile = next();
+        break;
+      case "--cmd":
+        parsed.mcpCmd = next();
+        break;
+      case "--from-config":
+        parsed.fromConfig = next();
         break;
       case "--cwd":
         parsed.cwd = next();
@@ -356,6 +401,30 @@ function emitReport(report: ScanReport, cli: ParsedCli, locale: Locale): void {
   }
 }
 
+function printMcpInspectReport(reports: McpInspectReport[], locale: Locale): void {
+  const zh = locale === "zh";
+  for (const r of reports) {
+    console.log(
+      `\n⚡ AGENT-XRAY ${zh ? "实时 MCP 探测" : "LIVE MCP PROBE"} — ${r.serverName} (${r.transport}, ${r.toolsCount} ${zh ? "个工具" : "tools"}, ${r.durationMs}ms)`,
+    );
+    console.log("─".repeat(76));
+    console.log(
+      `  ${zh ? "信任评分" : "Trust Score"}: ${r.grade} (${r.score}/100)  ·  ${r.counts.critical}C ${r.counts.high}H ${r.counts.medium}M ${r.counts.low}L`,
+    );
+    if (r.findings.length === 0) {
+      console.log(zh ? "  ✓ 所有运行时工具 Schema 均未检测到投毒特征。" : "  ✓ All live MCP tool schemas look clean.");
+    } else {
+      for (const f of r.findings) {
+        const loc = getLocalizedFindingText(f.ruleId, f, locale);
+        console.log(`  [${f.severity.toUpperCase()}] ${loc.title} [${f.ruleId}] — ${f.component}`);
+        console.log(`         │ ${f.evidence}`);
+        if (f.decodedPayload) console.log(`         ↳ ${zh ? "X光解码:" : "DECODED:"} ${f.decodedPayload}`);
+      }
+    }
+    console.log("");
+  }
+}
+
 function shouldFail(report: ScanReport, failOn?: Severity): boolean {
   if (!failOn) return false;
   const threshold = SEVERITY_ORDER[failOn];
@@ -364,16 +433,22 @@ function shouldFail(report: ScanReport, failOn?: Severity): boolean {
 
 function tryOpenBrowser(url: string): void {
   try {
-    if (process.platform === "win32") {
-      execFile("cmd", ["/c", "start", "", url]);
-    } else if (process.platform === "darwin") {
-      execFile("open", [url]);
-    } else {
-      execFile("xdg-open", [url]);
-    }
+    if (process.platform === "win32") execFile("cmd", ["/c", "start", "", url]);
+    else if (process.platform === "darwin") execFile("open", [url]);
+    else execFile("xdg-open", [url]);
   } catch {
     // Non-fatal
   }
+}
+
+function loadCustomRulesFile(filePath?: string): CustomRuleSpec[] {
+  if (!filePath) return [];
+  const parsed = JSON.parse(fs.readFileSync(path.resolve(filePath), "utf8")) as unknown;
+  if (Array.isArray(parsed)) return parsed as CustomRuleSpec[];
+  if (parsed && typeof parsed === "object" && Array.isArray((parsed as { rules?: unknown }).rules)) {
+    return (parsed as { rules: CustomRuleSpec[] }).rules;
+  }
+  throw new Error(`Invalid custom rules file: ${filePath} (expected JSON array or { "rules": [...] })`);
 }
 
 async function main(): Promise<void> {
@@ -404,6 +479,86 @@ async function main(): Promise<void> {
       console.log(`                  ${r.owasp} · ${r.cwe}`);
     }
     console.log("");
+    return;
+  }
+
+  if (cli.command === "inspect-mcp") {
+    const reports: McpInspectReport[] = [];
+    if (cli.fromConfig) {
+      reports.push(...(await inspectMcpConfigFile(cli.fromConfig)));
+    } else if (cli.mcpCmd) {
+      reports.push(await inspectStdioMcp(splitCommandLine(cli.mcpCmd)));
+    } else if (cli.positional[0]) {
+      const target = cli.positional[0];
+      if (/^https?:\/\//i.test(target)) {
+        reports.push(await inspectHttpMcp({ url: target }));
+      } else {
+        reports.push(await inspectStdioMcp(splitCommandLine(cli.positional.join(" "))));
+      }
+    } else {
+      throw new Error(
+        zh
+          ? "`agent-xray inspect-mcp` 需要指定 HTTP URL、--cmd \"<启动命令>\" 或 --from-config <mcp.json>。"
+          : "`agent-xray inspect-mcp` requires an HTTP URL, --cmd \"<command>\", or --from-config <mcp.json>.",
+      );
+    }
+
+    if (cli.format === "json") {
+      console.log(JSON.stringify(reports.length === 1 ? reports[0] : reports, null, 2));
+    } else {
+      printMcpInspectReport(reports, locale);
+    }
+    if (reports.some((r) => r.counts.critical > 0 || r.counts.high > 0)) {
+      process.exitCode = 1;
+    }
+    return;
+  }
+
+  // Only load CWD policy when --config is explicitly given or when scanning workspace (no explicit target paths)
+  const shouldLoadCwdPolicy =
+    Boolean(cli.configPath) ||
+    (cli.command !== "check" && cli.positional.length === 0);
+  const basePolicy = shouldLoadCwdPolicy ? loadUserPolicy(cli.configPath, cli.cwd) : {};
+  const extraRules = loadCustomRulesFile(cli.rulesFile);
+  const policy = {
+    ...basePolicy,
+    customRules: [...(basePolicy.customRules ?? []), ...extraRules],
+  };
+
+  if (cli.command === "watch") {
+    const handle = startWatchGuard({
+      paths: cli.positional.length > 0 ? cli.positional : undefined,
+      cwd: cli.cwd,
+      includeGlobal: cli.includeGlobal,
+      harnesses: cli.harnesses,
+      policy,
+      onEvent: (ev) => {
+        if (cli.format === "json") {
+          console.log(JSON.stringify(ev));
+          return;
+        }
+        const badge = ev.highRisk
+          ? zh ? "🚨 高危告警" : "🚨 HIGH RISK"
+          : ev.findings.length > 0
+            ? zh ? "⚠ 风险变更" : "⚠ FINDING"
+            : zh ? "✓ 变更安全" : "✓ CLEAN";
+        console.log(`[${ev.timestamp}] ${badge} [${ev.eventType.toUpperCase()}] ${ev.relativePath} (${ev.findings.length})`);
+        for (const f of ev.findings.slice(0, 5)) {
+          const loc = getLocalizedFindingText(f.ruleId, f, locale);
+          console.log(`    [${f.severity.toUpperCase()}] ${loc.title} [${f.ruleId}] @ L${f.line}`);
+          if (f.decodedPayload) console.log(`    ↳ ${f.decodedPayload}`);
+        }
+      },
+    });
+    console.log(
+      zh
+        ? `\n⚡ AGENT-XRAY 实时守护已启动 — 监控 ${handle.watchedRoots.length} 个目录（基线 ${handle.initialFiles} 个文件）。按 Ctrl+C 退出。\n`
+        : `\n⚡ AGENT-XRAY WATCH active — guarding ${handle.watchedRoots.length} director(ies) (${handle.initialFiles} baseline files). Press Ctrl+C to stop.\n`,
+    );
+    process.on("SIGINT", () => {
+      handle.stop();
+      process.exit(0);
+    });
     return;
   }
 
@@ -448,8 +603,6 @@ async function main(): Promise<void> {
     return;
   }
 
-  const policy = loadUserPolicy(cli.configPath, cli.cwd);
-
   if (cli.command === "ui") {
     const handle = await startUiServer({
       port: cli.port,
@@ -465,10 +618,10 @@ async function main(): Promise<void> {
       },
     });
     if (zh) {
-      console.log(`\n⚡ AGENT-XRAY 实时安全控制中心已启动: ${handle.url}`);
+      console.log(`\n⚡ AGENT-XRAY 实时安全控制中心已秒开: ${handle.url}`);
       console.log(`   仅绑定本机 127.0.0.1（不对外暴露）。按 Ctrl+C 停止。\n`);
     } else {
-      console.log(`\n⚡ AGENT-XRAY Live Security Control Center running at ${handle.url}`);
+      console.log(`\n⚡ AGENT-XRAY Live Security Control Center ready at ${handle.url}`);
       console.log(`   Bound strictly to 127.0.0.1 (local-only). Press Ctrl+C to stop.\n`);
     }
     if (cli.openBrowser) tryOpenBrowser(handle.url);

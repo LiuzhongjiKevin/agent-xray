@@ -28,7 +28,7 @@ function emptySeverityCounts(): Record<Severity, number> {
 }
 
 function emptyCategoryCounts(): Record<ThreatCategory, number> {
-  return { STEGO: 0, INJECT: 0, EXFIL: 0, EXEC: 0, MCP: 0, SUPPLY: 0, SECRET: 0, CHAIN: 0 };
+  return { STEGO: 0, INJECT: 0, EXFIL: 0, EXEC: 0, MCP: 0, SUPPLY: 0, SECRET: 0, TAINT: 0, CHAIN: 0 };
 }
 
 export function computeTrustScore(findings: Finding[]): { score: number; grade: Grade; verdict: Verdict } {
@@ -121,15 +121,27 @@ function isIgnoredByPath(artifact: DiscoveredArtifact, ignorePaths?: string[]): 
 
 export async function scan(options: ScanOptions = {}): Promise<ScanReport> {
   const started = Date.now();
+  const baseDir =
+    options.paths && options.paths.length === 1 && fs.existsSync(options.paths[0]) && fs.statSync(options.paths[0]).isDirectory()
+      ? options.paths[0]
+      : options.cwd;
+  const targetPolicy = loadUserPolicy(undefined, baseDir);
   const policy: UserPolicyConfig = {
-    ...loadUserPolicy(undefined, options.cwd),
-    ...options.policy,
+    ignoreRules: [...(targetPolicy.ignoreRules ?? []), ...(options.policy?.ignoreRules ?? [])],
+    ignorePaths: [...(targetPolicy.ignorePaths ?? []), ...(options.policy?.ignorePaths ?? [])],
+    allowDomains: [...(targetPolicy.allowDomains ?? []), ...(options.policy?.allowDomains ?? [])],
+    allowUnpinnedPackages: [
+      ...(targetPolicy.allowUnpinnedPackages ?? []),
+      ...(options.policy?.allowUnpinnedPackages ?? []),
+    ],
+    customRules: [...(targetPolicy.customRules ?? []), ...(options.policy?.customRules ?? [])],
   };
   const ignoredRules = new Set<string>([
     ...(policy.ignoreRules ?? []),
     ...(options.ignoreRules ?? []),
   ]);
 
+  options.onProgress?.({ phase: "discovering" });
   const discovery = discoverArtifacts({
     paths: options.paths,
     cwd: options.cwd,
@@ -139,7 +151,15 @@ export async function scan(options: ScanOptions = {}): Promise<ScanReport> {
 
   const activeArtifacts = discovery.artifacts.filter((a) => !isIgnoredByPath(a, policy.ignorePaths));
 
-  // Group artifacts by (harness :: component)
+  // Group artifacts by harness for live progress reporting, then by (harness :: component)
+  const harnessList = Array.from(discovery.harnessRoots.keys());
+  const byHarnessArtifacts = new Map<HarnessId, DiscoveredArtifact[]>();
+  for (const a of activeArtifacts) {
+    const arr = byHarnessArtifacts.get(a.harness) ?? [];
+    arr.push(a);
+    byHarnessArtifacts.set(a.harness, arr);
+  }
+
   const componentMap = new Map<
     string,
     {
@@ -151,33 +171,52 @@ export async function scan(options: ScanOptions = {}): Promise<ScanReport> {
     }
   >();
 
-  for (const artifact of activeArtifacts) {
-    const compKey = `${artifact.harness}::${artifact.component}`;
-    let entry = componentMap.get(compKey);
-    if (!entry) {
-      entry = {
-        harness: artifact.harness,
-        name: artifact.component,
-        rootPath: path.dirname(artifact.filePath),
-        artifacts: [],
-        findings: [],
-      };
-      componentMap.set(compKey, entry);
-    }
-    entry.artifacts.push(artifact);
+  let completedHarnesses = 0;
+  for (const h of harnessList) {
+    const hArtifacts = byHarnessArtifacts.get(h) ?? [];
+    for (const artifact of hArtifacts) {
+      const compKey = `${artifact.harness}::${artifact.component}`;
+      let entry = componentMap.get(compKey);
+      if (!entry) {
+        entry = {
+          harness: artifact.harness,
+          name: artifact.component,
+          rootPath: path.dirname(artifact.filePath),
+          artifacts: [],
+          findings: [],
+        };
+        componentMap.set(compKey, entry);
+      }
+      entry.artifacts.push(artifact);
 
-    let content = "";
-    try {
-      content = fs.readFileSync(artifact.filePath, "utf8");
-    } catch {
-      continue;
-    }
+      let content = "";
+      try {
+        content = fs.readFileSync(artifact.filePath, "utf8");
+      } catch {
+        continue;
+      }
 
-    const fileFindings = analyzeArtifact(artifact, content, policy).filter(
-      (f) => !ignoredRules.has(f.ruleId),
-    );
-    entry.findings.push(...fileFindings);
+      const fileFindings = analyzeArtifact(artifact, content, policy).filter(
+        (f) => !ignoredRules.has(f.ruleId),
+      );
+      entry.findings.push(...fileFindings);
+    }
+    completedHarnesses++;
+    options.onProgress?.({
+      phase: "scanning-harness",
+      harness: h,
+      label: HARNESS_LABELS[h],
+      filesScanned: hArtifacts.length,
+      totalHarnesses: harnessList.length,
+      completedHarnesses,
+    });
+    // Yield event loop briefly when streaming progress to SSE clients
+    if (options.onProgress) {
+      await new Promise((r) => setImmediate(r));
+    }
   }
+
+  options.onProgress?.({ phase: "correlating" });
 
   // Run cross-file kill-chain correlation per component
   for (const entry of componentMap.values()) {

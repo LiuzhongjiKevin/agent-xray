@@ -1,0 +1,15 @@
+{
+  "ignorePaths": [
+    "examples/malicious-skill-demo/",
+    "bench/",
+    "src/test/",
+    "src/rules.ts",
+    "src/analyzers.ts",
+    "src/deobfuscate.ts",
+    "src/taint.ts",
+    "src/i18n.ts",
+    "docs/LAUNCH_KIT.md",
+    "docs/ECOSYSTEM_AUDIT_2026.md",
+    "docs/playground/"
+  ]
+}

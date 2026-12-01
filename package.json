@@ -55,6 +55,7 @@
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "dev": "npm run build && node dist/cli.js",
     "test": "npm run clean && tsc -p tsconfig.json && node --test dist/test/*.test.js && npm run build",
+    "bench": "npm run build && node bench/run-bench.mjs",
     "typecheck": "tsc --noEmit",
     "pack:check": "npm run build && npm pack --dry-run",
     "prepublishOnly": "npm test"

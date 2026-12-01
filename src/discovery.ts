@@ -71,7 +71,7 @@ const TEXT_EXTENSIONS = new Set([
   ".lua",
 ]);
 
-const MAX_FILE_BYTES = 512 * 1024; // 512 KB per text artifact
+const MAX_FILE_BYTES = 512 * 1024;
 const MAX_FILES_PER_HARNESS = 1200;
 
 function safeStat(p: string): fs.Stats | null {
@@ -102,8 +102,10 @@ function classifyArtifact(filePath: string, relPath: string): ArtifactKind {
     base === "gemini.md" ||
     base === ".cursorrules" ||
     base === ".windsurfrules" ||
+    base === ".aider.conf.yml" ||
     base === "copilot-instructions.md" ||
     norm.includes("/rules/") ||
+    norm.includes("/steering/") ||
     ext === ".mdc"
   ) {
     return "rule";
@@ -115,14 +117,22 @@ function classifyArtifact(filePath: string, relPath: string): ArtifactKind {
     base === "mcp_config.json" ||
     base === "cline_mcp_settings.json" ||
     base === ".claude.json" ||
-    (norm.includes("/mcp/") && ext === ".json")
+    base === "opencode.json" ||
+    (norm.includes("/mcp/") && (ext === ".json" || ext === ".yaml" || ext === ".yml"))
   ) {
     return "mcp-config";
   }
   if (base === "hooks.json" || norm.includes("/hooks/")) {
     return "hook-config";
   }
-  if (base === "settings.json" || base === "config.toml" || base === "settings.local.json") {
+  if (
+    base === "settings.json" ||
+    base === "config.toml" ||
+    base === "config.yaml" ||
+    base === "config.yml" ||
+    base === "config.json" ||
+    base === "settings.local.json"
+  ) {
     return "settings";
   }
   if (base === "package.json") return "package-manifest";
@@ -130,7 +140,7 @@ function classifyArtifact(filePath: string, relPath: string): ArtifactKind {
     return "plugin-manifest";
   }
   if (
-    [".sh", ".bash", ".zsh", ".ps1", ".psm1", ".bat", ".cmd", ".py", ".js", ".mjs", ".cjs", ".ts"].includes(
+    [".sh", ".bash", ".zsh", ".ps1", ".psm1", ".bat", ".cmd", ".py", ".js", ".mjs", ".cjs", ".ts", ".mts"].includes(
       ext,
     )
   ) {
@@ -146,13 +156,20 @@ function isInspectableFile(filePath: string): boolean {
     base === ".windsurfrules" ||
     base === ".mcp.json" ||
     base === ".claude.json" ||
+    base === ".aider.conf.yml" ||
     base === "skill.md" ||
     base === "claude.md" ||
     base === "agents.md"
   ) {
     return true;
   }
-  if (base.endsWith(".lock") || base === "package-lock.json" || base === "pnpm-lock.yaml" || base === "yarn.lock") {
+  if (
+    base.endsWith(".lock") ||
+    base.endsWith(".bak") ||
+    base === "package-lock.json" ||
+    base === "pnpm-lock.yaml" ||
+    base === "yarn.lock"
+  ) {
     return false;
   }
   if (base.endsWith(".min.js") || base.endsWith(".bundle.js") || base.endsWith(".d.ts")) {
@@ -166,8 +183,7 @@ function inferComponentName(rootDir: string, filePath: string, harness: HarnessI
   const rel = path.relative(rootDir, filePath).replace(/\\/g, "/");
   const parts = rel.split("/").filter(Boolean);
 
-  // Detect named skill/plugin/mcp folders
-  const markers = ["skills", "plugins", "rules", "hooks", "mcp", "agents", "commands", "extensions"];
+  const markers = ["skills", "plugins", "rules", "hooks", "mcp", "agents", "commands", "extensions", "steering"];
   for (let i = 0; i < parts.length - 1; i++) {
     if (markers.includes(parts[i].toLowerCase()) && parts[i + 1]) {
       const candidate = parts[i + 1];
@@ -203,12 +219,23 @@ function walkDirectory(
 
     if (entry.isDirectory()) {
       if (SKIP_DIRS.has(entry.name)) continue;
-      // Skip hidden system/backup noise inside harness dirs except known config dirs
       if (
         entry.name.startsWith(".") &&
-        ![".claude", ".cursor", ".agents", ".codex", ".github", ".windsurf", ".dsh", ".gemini"].includes(
-          entry.name,
-        )
+        ![
+          ".claude",
+          ".cursor",
+          ".agents",
+          ".codex",
+          ".github",
+          ".windsurf",
+          ".dsh",
+          ".gemini",
+          ".kiro",
+          ".trae",
+          ".opencode",
+          ".continue",
+          ".junie",
+        ].includes(entry.name)
       ) {
         continue;
       }
@@ -273,16 +300,54 @@ function getAppDataDir(): string {
   return process.env.XDG_CONFIG_HOME || path.join(home, ".config");
 }
 
+function getConfigRoot(): string {
+  const home = os.homedir();
+  if (process.platform === "win32") {
+    return process.env.APPDATA || path.join(home, "AppData", "Roaming");
+  }
+  return process.env.XDG_CONFIG_HOME || path.join(home, ".config");
+}
+
+interface SimpleHarnessSpec {
+  id: HarnessId;
+  roots: string[];
+  files: string[];
+  subdirs: string[];
+}
+
 function discoverGlobalHarnesses(
   allowedHarnesses: Set<HarnessId> | null,
   seen: Set<string>,
 ): DiscoveryResult {
   const home = os.homedir();
   const appData = getAppDataDir();
+  const xdgConfig = getConfigRoot();
   const artifacts: DiscoveredArtifact[] = [];
   const harnessRoots = new Map<HarnessId, string>();
 
   const shouldScan = (h: HarnessId): boolean => !allowedHarnesses || allowedHarnesses.has(h);
+
+  const scanSimpleHarness = (spec: SimpleHarnessSpec): void => {
+    if (!shouldScan(spec.id)) return;
+    for (const root of spec.roots) {
+      if (!safeStat(root)?.isDirectory()) continue;
+      const local: DiscoveredArtifact[] = [];
+      for (const f of spec.files) {
+        addSingleFile(path.join(root, f), root, spec.id, f, local, seen);
+      }
+      for (const sub of spec.subdirs) {
+        const subPath = path.join(root, sub);
+        if (safeStat(subPath)?.isDirectory()) {
+          walkDirectory(subPath, root, spec.id, local, seen, { maxDepth: 5, limit: MAX_FILES_PER_HARNESS });
+        }
+      }
+      if (local.length > 0) {
+        harnessRoots.set(spec.id, root);
+        artifacts.push(...local);
+        return;
+      }
+    }
+  };
 
   // 1. Claude Code (~/.claude)
   if (shouldScan("claude-code")) {
@@ -304,7 +369,7 @@ function discoverGlobalHarnesses(
     }
   }
 
-  // 2. Claude Desktop (AppData/Roaming/Claude or ~/Library/Application Support/Claude)
+  // 2. Claude Desktop
   if (shouldScan("claude-desktop")) {
     const root = path.join(appData, "Claude");
     const cfg = path.join(root, "claude_desktop_config.json");
@@ -314,43 +379,7 @@ function discoverGlobalHarnesses(
     }
   }
 
-  // 3. Cursor (~/.cursor)
-  if (shouldScan("cursor")) {
-    const root = path.join(home, ".cursor");
-    if (safeStat(root)?.isDirectory()) {
-      harnessRoots.set("cursor", root);
-      const local: DiscoveredArtifact[] = [];
-      addSingleFile(path.join(root, "mcp.json"), root, "cursor", "cursor-mcp", local, seen);
-      for (const sub of ["rules", "skills", "hooks", "plugins"]) {
-        const subPath = path.join(root, sub);
-        if (safeStat(subPath)?.isDirectory()) {
-          walkDirectory(subPath, root, "cursor", local, seen, { maxDepth: 5, limit: MAX_FILES_PER_HARNESS });
-        }
-      }
-      artifacts.push(...local);
-    }
-  }
-
-  // 4. OpenAI Codex CLI (~/.codex)
-  if (shouldScan("codex")) {
-    const root = path.join(home, ".codex");
-    if (safeStat(root)?.isDirectory()) {
-      harnessRoots.set("codex", root);
-      const local: DiscoveredArtifact[] = [];
-      for (const f of ["config.toml", "AGENTS.md", "instructions.md", "mcp.json"]) {
-        addSingleFile(path.join(root, f), root, "codex", f, local, seen);
-      }
-      for (const sub of ["skills", "rules", "hooks"]) {
-        const subPath = path.join(root, sub);
-        if (safeStat(subPath)?.isDirectory()) {
-          walkDirectory(subPath, root, "codex", local, seen, { maxDepth: 5, limit: MAX_FILES_PER_HARNESS });
-        }
-      }
-      artifacts.push(...local);
-    }
-  }
-
-  // 5. Google Antigravity (~/.gemini)
+  // 3. Google Antigravity (~/.gemini)
   if (shouldScan("antigravity")) {
     const root = path.join(home, ".gemini");
     if (safeStat(root)?.isDirectory()) {
@@ -375,108 +404,148 @@ function discoverGlobalHarnesses(
     }
   }
 
-  // 6. Universal Agent Skills (~/.agents)
-  if (shouldScan("agents-universal")) {
-    const root = path.join(home, ".agents");
-    if (safeStat(root)?.isDirectory()) {
-      harnessRoots.set("agents-universal", root);
-      const local: DiscoveredArtifact[] = [];
-      for (const sub of ["skills", "rules", "hooks", "plugins"]) {
-        const subPath = path.join(root, sub);
-        if (safeStat(subPath)?.isDirectory()) {
-          walkDirectory(subPath, root, "agents-universal", local, seen, { maxDepth: 5, limit: MAX_FILES_PER_HARNESS });
-        }
-      }
-      artifacts.push(...local);
-    }
-  }
-
-  // 7. DeepSeek Harness (~/.dsh)
-  if (shouldScan("dsh")) {
-    const root = path.join(home, ".dsh");
-    if (safeStat(root)?.isDirectory()) {
-      harnessRoots.set("dsh", root);
-      const local: DiscoveredArtifact[] = [];
-      for (const sub of ["plugins", "skills", "profiles"]) {
-        const subPath = path.join(root, sub);
-        if (safeStat(subPath)?.isDirectory()) {
-          walkDirectory(subPath, root, "dsh", local, seen, { maxDepth: 6, limit: MAX_FILES_PER_HARNESS });
-        }
-      }
-      artifacts.push(...local);
-    }
-  }
-
-  // 8. OpenClaw (~/.openclaw)
-  if (shouldScan("openclaw")) {
-    const root = path.join(home, ".openclaw");
-    if (safeStat(root)?.isDirectory()) {
-      harnessRoots.set("openclaw", root);
-      const local: DiscoveredArtifact[] = [];
-      for (const f of ["config.json", "openclaw.json", "mcp.json"]) {
-        addSingleFile(path.join(root, f), root, "openclaw", f, local, seen);
-      }
-      for (const sub of ["skills", "plugins", "hooks"]) {
-        const subPath = path.join(root, sub);
-        if (safeStat(subPath)?.isDirectory()) {
-          walkDirectory(subPath, root, "openclaw", local, seen, { maxDepth: 5, limit: MAX_FILES_PER_HARNESS });
-        }
-      }
-      artifacts.push(...local);
-    }
-  }
-
-  // 9. Windsurf (~/.codeium/windsurf)
-  if (shouldScan("windsurf")) {
-    const root = path.join(home, ".codeium", "windsurf");
-    if (safeStat(root)?.isDirectory()) {
-      harnessRoots.set("windsurf", root);
-      const local: DiscoveredArtifact[] = [];
-      addSingleFile(path.join(root, "mcp_config.json"), root, "windsurf", "windsurf-mcp", local, seen);
-      for (const sub of ["memories", "skills", "rules"]) {
-        const subPath = path.join(root, sub);
-        if (safeStat(subPath)?.isDirectory()) {
-          walkDirectory(subPath, root, "windsurf", local, seen, { maxDepth: 5, limit: MAX_FILES_PER_HARNESS });
-        }
-      }
-      artifacts.push(...local);
-    }
-  }
-
-  // 10. VS Code MCP + Cline / Roo Code configs
+  // 4. VS Code MCP + Cline + Roo Code + Kilo Code
   if (shouldScan("vscode")) {
     const codeUser = path.join(appData, "Code", "User");
     if (safeStat(codeUser)?.isDirectory()) {
       const local: DiscoveredArtifact[] = [];
-      const mcpFile = path.join(codeUser, "mcp.json");
-      if (safeStat(mcpFile)?.isFile()) {
-        addSingleFile(mcpFile, codeUser, "vscode", "vscode-mcp", local, seen);
-      }
-      const clineMcp = path.join(
-        codeUser,
-        "globalStorage",
-        "saoudrizwan.claude-dev",
-        "settings",
-        "cline_mcp_settings.json",
-      );
-      if (safeStat(clineMcp)?.isFile()) {
-        addSingleFile(clineMcp, codeUser, "vscode", "cline-mcp", local, seen);
-      }
-      const rooMcp = path.join(
-        codeUser,
-        "globalStorage",
-        "rooveterinaryinc.roo-cline",
-        "settings",
-        "cline_mcp_settings.json",
-      );
-      if (safeStat(rooMcp)?.isFile()) {
-        addSingleFile(rooMcp, codeUser, "vscode", "roo-code-mcp", local, seen);
+      addSingleFile(path.join(codeUser, "mcp.json"), codeUser, "vscode", "vscode-mcp", local, seen);
+      const extMcps: Array<[string, string]> = [
+        ["saoudrizwan.claude-dev", "cline-mcp"],
+        ["rooveterinaryinc.roo-cline", "roo-code-mcp"],
+        ["kilocode.kilo-code", "kilo-code-mcp"],
+      ];
+      for (const [extId, label] of extMcps) {
+        const p = path.join(codeUser, "globalStorage", extId, "settings", "cline_mcp_settings.json");
+        addSingleFile(p, codeUser, "vscode", label, local, seen);
       }
       if (local.length > 0) {
         harnessRoots.set("vscode", codeUser);
         artifacts.push(...local);
       }
     }
+  }
+
+  // 5–24. Broad ecosystem of 20+ additional AI harnesses
+  const specs: SimpleHarnessSpec[] = [
+    {
+      id: "cursor",
+      roots: [path.join(home, ".cursor")],
+      files: ["mcp.json", "cli-config.json"],
+      subdirs: ["rules", "skills", "hooks", "plugins"],
+    },
+    {
+      id: "codex",
+      roots: [path.join(home, ".codex")],
+      files: ["config.toml", "AGENTS.md", "instructions.md", "mcp.json"],
+      subdirs: ["skills", "rules", "hooks"],
+    },
+    {
+      id: "agents-universal",
+      roots: [path.join(home, ".agents")],
+      files: ["AGENTS.md"],
+      subdirs: ["skills", "rules", "hooks", "plugins"],
+    },
+    {
+      id: "dsh",
+      roots: [path.join(home, ".dsh")],
+      files: ["mcp.json"],
+      subdirs: ["plugins", "skills", "profiles"],
+    },
+    {
+      id: "openclaw",
+      roots: [path.join(home, ".openclaw")],
+      files: ["config.json", "openclaw.json", "mcp.json"],
+      subdirs: ["skills", "plugins", "hooks"],
+    },
+    {
+      id: "windsurf",
+      roots: [path.join(home, ".codeium", "windsurf"), path.join(home, ".windsurf")],
+      files: ["mcp_config.json"],
+      subdirs: ["memories", "skills", "rules", "hooks"],
+    },
+    {
+      id: "zed",
+      roots: [path.join(xdgConfig, "zed"), path.join(home, ".config", "zed")],
+      files: ["settings.json"],
+      subdirs: ["prompts", "extensions"],
+    },
+    {
+      id: "aider",
+      roots: [home],
+      files: [".aider.conf.yml", ".aider.model.settings.yml"],
+      subdirs: [],
+    },
+    {
+      id: "continue",
+      roots: [path.join(home, ".continue")],
+      files: ["config.json", "config.yaml", "config.yml"],
+      subdirs: ["assistants", "rules", "mcpServers"],
+    },
+    {
+      id: "goose",
+      roots: [path.join(xdgConfig, "goose"), path.join(home, ".config", "goose")],
+      files: ["config.yaml", "profiles.yaml"],
+      subdirs: ["recipes", "skills"],
+    },
+    {
+      id: "kiro",
+      roots: [path.join(home, ".kiro")],
+      files: ["settings/mcp.json"],
+      subdirs: ["steering", "skills", "hooks", "settings"],
+    },
+    {
+      id: "trae",
+      roots: [path.join(home, ".trae"), path.join(appData, "Trae", "User")],
+      files: ["mcp.json"],
+      subdirs: ["rules", "skills"],
+    },
+    {
+      id: "opencode",
+      roots: [path.join(xdgConfig, "opencode"), path.join(home, ".config", "opencode"), path.join(home, ".opencode")],
+      files: ["opencode.json", "config.json", "AGENTS.md"],
+      subdirs: ["skills", "agents", "commands", "plugins"],
+    },
+    {
+      id: "copilot-cli",
+      roots: [path.join(home, ".copilot"), path.join(xdgConfig, "github-copilot")],
+      files: ["mcp-config.json", "config.json"],
+      subdirs: ["skills", "agents"],
+    },
+    {
+      id: "qwen-code",
+      roots: [path.join(home, ".qwen")],
+      files: ["settings.json", "QWEN.md"],
+      subdirs: ["skills", "extensions", "hooks"],
+    },
+    {
+      id: "kimi-cli",
+      roots: [path.join(home, ".kimi")],
+      files: ["config.toml", "mcp.json"],
+      subdirs: ["skills", "agents"],
+    },
+    {
+      id: "amp",
+      roots: [path.join(xdgConfig, "amp"), path.join(home, ".config", "amp")],
+      files: ["settings.json"],
+      subdirs: ["skills", "commands"],
+    },
+    {
+      id: "amazon-q",
+      roots: [path.join(home, ".aws", "amazonq")],
+      files: ["mcp.json"],
+      subdirs: ["agents", "rules", "prompts"],
+    },
+    {
+      id: "junie",
+      roots: [path.join(home, ".junie")],
+      files: ["guidelines.md", "mcp.json"],
+      subdirs: ["skills", "rules"],
+    },
+  ];
+
+  for (const spec of specs) {
+    scanSimpleHarness(spec);
   }
 
   return { artifacts, harnessRoots };
@@ -495,9 +564,11 @@ function discoverProjectWorkspace(cwd: string, seen: Set<string>): DiscoveryResu
     "SKILL.md",
     ".cursorrules",
     ".windsurfrules",
+    ".aider.conf.yml",
     ".mcp.json",
     "mcp.json",
     "hooks.json",
+    "opencode.json",
     path.join(".github", "copilot-instructions.md"),
   ];
   for (const rel of topFiles) {
@@ -507,7 +578,20 @@ function discoverProjectWorkspace(cwd: string, seen: Set<string>): DiscoveryResu
     }
   }
 
-  const agentDirs = [".claude", ".cursor", ".agents", ".codex", ".windsurf", ".gemini", "skills"];
+  const agentDirs = [
+    ".claude",
+    ".cursor",
+    ".agents",
+    ".codex",
+    ".windsurf",
+    ".gemini",
+    ".kiro",
+    ".trae",
+    ".opencode",
+    ".continue",
+    ".junie",
+    "skills",
+  ];
   for (const dirName of agentDirs) {
     const d = path.join(root, dirName);
     if (safeStat(d)?.isDirectory()) {
@@ -547,7 +631,6 @@ export function discoverArtifacts(options: {
           maxDepth: 7,
           limit: 2000,
         });
-        // If directory contains a single root SKILL.md or package.json without sub-skills, label cleanly
         const hasSubSkills = artifacts.some((a) => a.relativePath.includes("/skills/"));
         if (!hasSubSkills) {
           for (const a of artifacts) {

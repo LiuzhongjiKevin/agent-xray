@@ -8,6 +8,7 @@ export type ThreatCategory =
   | "MCP"
   | "SUPPLY"
   | "SECRET"
+  | "TAINT"
   | "CHAIN";
 
 export type HarnessId =
@@ -16,11 +17,25 @@ export type HarnessId =
   | "cursor"
   | "codex"
   | "antigravity"
+  | "gemini-cli"
   | "agents-universal"
   | "dsh"
   | "openclaw"
   | "windsurf"
   | "vscode"
+  | "zed"
+  | "aider"
+  | "continue"
+  | "goose"
+  | "kiro"
+  | "trae"
+  | "opencode"
+  | "copilot-cli"
+  | "qwen-code"
+  | "kimi-cli"
+  | "amp"
+  | "amazon-q"
+  | "junie"
   | "project"
   | "target";
 
@@ -52,10 +67,31 @@ export interface RuleDefinition {
   remediation: string;
 }
 
+export interface CustomRuleSpec {
+  id: string;
+  title: string;
+  severity: Severity;
+  pattern: string;
+  flags?: string;
+  category?: ThreatCategory;
+  owasp?: string;
+  cwe?: string;
+  kinds?: ArtifactKind[];
+  remediation?: string;
+}
+
 export interface SourceContextLine {
   line: number;
   text: string;
+  rawText?: string;
   highlight?: boolean;
+}
+
+export interface TaintStep {
+  line: number;
+  role: "source" | "propagate" | "sink";
+  variable?: string;
+  code: string;
 }
 
 export interface Finding {
@@ -76,6 +112,7 @@ export interface Finding {
   decodedPayload?: string;
   contextNote?: string;
   sourceContext?: SourceContextLine[];
+  taintTrace?: TaintStep[];
   remediation: string;
   relatedFiles?: string[];
 }
@@ -151,6 +188,16 @@ export interface UserPolicyConfig {
   ignorePaths?: string[];
   allowDomains?: string[];
   allowUnpinnedPackages?: string[];
+  customRules?: CustomRuleSpec[];
+}
+
+export interface ScanProgressEvent {
+  phase: "discovering" | "scanning-harness" | "correlating" | "done";
+  harness?: HarnessId;
+  label?: string;
+  filesScanned?: number;
+  totalHarnesses?: number;
+  completedHarnesses?: number;
 }
 
 export interface ScanOptions {
@@ -164,6 +211,7 @@ export interface ScanOptions {
   llm?: boolean;
   mode?: "local" | "check";
   targetLabel?: string;
+  onProgress?: (event: ScanProgressEvent) => void;
 }
 
 export interface LockEntry {
@@ -223,11 +271,25 @@ export const HARNESS_LABELS: Record<HarnessId, string> = {
   cursor: "Cursor",
   codex: "OpenAI Codex CLI",
   antigravity: "Google Antigravity",
+  "gemini-cli": "Gemini CLI",
   "agents-universal": "Universal Skills (~/.agents)",
   dsh: "DeepSeek Harness (DSH)",
   openclaw: "OpenClaw",
   windsurf: "Windsurf",
-  vscode: "VS Code MCP",
+  vscode: "VS Code / Cline / Roo",
+  zed: "Zed Editor",
+  aider: "Aider",
+  continue: "Continue",
+  goose: "Goose",
+  kiro: "Kiro",
+  trae: "Trae",
+  opencode: "OpenCode",
+  "copilot-cli": "GitHub Copilot CLI",
+  "qwen-code": "Qwen Code",
+  "kimi-cli": "Kimi CLI",
+  amp: "Amp",
+  "amazon-q": "Amazon Q Developer",
+  junie: "JetBrains Junie",
   project: "Current Workspace",
   target: "Target Package",
 };

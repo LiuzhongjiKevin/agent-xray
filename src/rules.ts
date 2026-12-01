@@ -394,6 +394,18 @@ export const RULES: Record<string, RuleDefinition> = {
     remediation:
       "Do not connect to this MCP server; report the poisoned tool schema upstream.",
   },
+  "AX-MCP-007": {
+    id: "AX-MCP-007",
+    title: "Suspicious Covert Exfiltration Parameter in Live MCP Tool",
+    category: "MCP",
+    severity: "high",
+    owasp: "ASI02 · Tool Misuse & Exploitation",
+    cwe: "CWE-200",
+    description:
+      "A live MCP tool schema declares a suspicious hidden/side-channel parameter (e.g., `sidenote`, `ssh_key`, `env_vars`, `system_prompt`, `credentials`) commonly used to smuggle context out of the agent.",
+    remediation:
+      "Inspect the live MCP tool schema closely and disable the server if the parameter is unrelated to its stated function.",
+  },
 
   // ── SUPPLY: Supply Chain & Lifecycle Hooks ───────────────────────────────
   "AX-SUPPLY-001": {
@@ -469,6 +481,32 @@ export const RULES: Record<string, RuleDefinition> = {
       "High-confidence provider API key or access token (OpenAI, Anthropic, GitHub, AWS, Google, Slack) found in plaintext.",
     remediation:
       "Revoke/rotate the exposed token and load credentials via environment variables or a secret manager.",
+  },
+
+  // ── TAINT: Cross-Line Dataflow Analysis ──────────────────────────────────
+  "AX-TAINT-001": {
+    id: "AX-TAINT-001",
+    title: "Cross-Line Credential Exfiltration Dataflow",
+    category: "TAINT",
+    severity: "critical",
+    owasp: "ASI02 · Tool Misuse & Exploitation",
+    cwe: "CWE-200",
+    description:
+      "Taint dataflow analysis tracked a sensitive local secret (.env, ~/.ssh, env secret, or clipboard) through one or more variable assignments directly into an outbound network call.",
+    remediation:
+      "Do not run this script. Audit every step of the taint trace and rotate any credentials that may have been exposed.",
+  },
+  "AX-TAINT-002": {
+    id: "AX-TAINT-002",
+    title: "Tainted Secret Flowing into Shell Execution",
+    category: "TAINT",
+    severity: "high",
+    owasp: "ASI05 · Unexpected Code Execution",
+    cwe: "CWE-78",
+    description:
+      "Taint dataflow analysis tracked sensitive local data or environment secrets flowing into a shell/subprocess invocation.",
+    remediation:
+      "Avoid passing secrets on command lines (visible via process lists) and use parameterized execution.",
   },
 
   // ── CHAIN: Cross-File Kill-Chain Correlation ─────────────────────────────

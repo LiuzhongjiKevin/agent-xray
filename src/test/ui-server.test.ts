@@ -25,7 +25,8 @@ describe("live Web UI server (agent-xray ui)", () => {
       const html = await htmlRes.text();
       assert.ok(html.includes("AGENT-XRAY"));
       assert.ok(html.includes("Pre-Install Gate"));
-      assert.ok(html.includes("安装前审查闸门"));
+      assert.ok(html.includes("安装前闸门"));
+      assert.ok(html.includes("实时 MCP 探测"));
       assert.ok(html.includes("防 Rug-Pull 锁"));
       assert.ok(html.includes("xray-i18n"));
 

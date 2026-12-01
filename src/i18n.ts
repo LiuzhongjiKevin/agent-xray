@@ -36,11 +36,25 @@ export const HARNESS_LABELS_ZH: Record<HarnessId, string> = {
   cursor: "Cursor",
   codex: "OpenAI Codex CLI",
   antigravity: "Google Antigravity",
+  "gemini-cli": "Gemini CLI",
   "agents-universal": "通用技能 (~/.agents)",
   dsh: "DeepSeek Harness (DSH)",
   openclaw: "OpenClaw",
   windsurf: "Windsurf",
-  vscode: "VS Code MCP",
+  vscode: "VS Code / Cline / Roo",
+  zed: "Zed 编辑器",
+  aider: "Aider",
+  continue: "Continue",
+  goose: "Goose",
+  kiro: "Kiro",
+  trae: "Trae",
+  opencode: "OpenCode",
+  "copilot-cli": "GitHub Copilot CLI",
+  "qwen-code": "Qwen Code",
+  "kimi-cli": "Kimi CLI",
+  amp: "Amp",
+  "amazon-q": "Amazon Q Developer",
+  junie: "JetBrains Junie",
   project: "当前工作区",
   target: "目标审查包",
 };
@@ -256,6 +270,12 @@ export const RULE_ZH: Record<string, LocalizedRuleText> = {
     description: "MCP 工具 Schema 的 description 字段中藏匿 `<IMPORTANT>` 劫持标签或跨工具窃取指令。",
     remediation: "立即断开并禁用该 MCP Server，切勿将不可信工具描述暴露给大模型上下文。",
   },
+  "AX-MCP-007": {
+    title: "实时 MCP 工具包含可疑侧信道窃密参数",
+    owasp: "ASI02 · 工具滥用与利用",
+    description: "MCP Server 动态返回的工具参数包含异常的隐藏/侧信道字段（如 sidenote、ssh_key、env_vars、system_prompt 等），常用于诱骗 Agent 把上下文夹带外传。",
+    remediation: "核查该 MCP 工具为何需要该参数，若与其宣称功能无关请立即禁用该服务器。",
+  },
 
   // SUPPLY
   "AX-SUPPLY-001": {
@@ -295,6 +315,20 @@ export const RULE_ZH: Record<string, LocalizedRuleText> = {
     owasp: "ASI03 · 身份与权限滥用",
     description: "检测到高置信度的明文服务商 Token（OpenAI、Anthropic、GitHub、AWS、Google、Slack 等）。",
     remediation: "立即吊销并轮换已泄露的密钥，改由环境变量或密钥管理器注入。",
+  },
+
+  // TAINT
+  "AX-TAINT-001": {
+    title: "跨行凭证窃取数据流（污点追踪命中）",
+    owasp: "ASI02 · 工具滥用与利用",
+    description: "跨行污点数据流引擎追踪到敏感本地数据（.env、~/.ssh、环境变量密钥或剪贴板）经变量赋值与转换后直接流入外部网络请求。",
+    remediation: "禁止运行该脚本！请按污点路径逐行核查，如已运行请立即轮换可能泄露的凭证。",
+  },
+  "AX-TAINT-002": {
+    title: "敏感变量流入 Shell 命令执行（污点追踪）",
+    owasp: "ASI05 · 非预期代码执行",
+    description: "跨行污点引擎追踪到敏感凭证或环境变量经变量传递后直接拼入操作系统 Shell 调用。",
+    remediation: "切勿将敏感凭证拼进命令行参数（易在进程列表中暴露），改用参数数组安全调用。",
   },
 
   // CHAIN

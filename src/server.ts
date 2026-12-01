@@ -1,10 +1,12 @@
 import http from "node:http";
+import { applySafeFixes } from "./fix.js";
 import { HARNESS_LABELS_ZH, RULE_ZH, type Locale } from "./i18n.js";
 import { createLockfile, getDefaultLockPath, verifyLockfile } from "./lock.js";
+import { inspectHttpMcp, inspectStdioMcp, splitCommandLine } from "./mcp-inspect.js";
 import { checkTarget } from "./remote.js";
 import { getAllRules } from "./rules.js";
 import { scan, TOOL_VERSION } from "./scanner.js";
-import type { ScanOptions, ScanReport } from "./types.js";
+import type { ScanOptions, ScanProgressEvent, ScanReport } from "./types.js";
 
 export interface UiServerOptions {
   port?: number;
@@ -76,13 +78,13 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>agent-xray · Security Control Center</title>
+  <title>agent-xray · Live Security Control Center</title>
   <style>
     :root {
       --bg: #070b13;
-      --surface: #0e1524;
-      --surface-2: #141f34;
-      --border: #21304c;
+      --surface: #0d1422;
+      --surface-2: #131e33;
+      --border: #1e2d48;
       --text: #e7eef8;
       --muted: #8a9bb8;
       --cyan: #22d3ee;
@@ -94,6 +96,8 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
       --ok: #10b981;
       --chain: #c084fc;
       --code-bg: #060a11;
+      --scroll-thumb: #263858;
+      --scroll-track: #09101d;
     }
     [data-theme="light"] {
       --bg: #f3f6fb;
@@ -104,19 +108,25 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
       --muted: #51627c;
       --cyan: #0891b2;
       --code-bg: #f8fafc;
+      --scroll-thumb: #cbd5e1;
+      --scroll-track: #f1f5f9;
     }
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) var(--scroll-track); }
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: var(--scroll-track); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--cyan); }
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", Inter, Roboto, Helvetica, Arial, sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.55;
+      line-height: 1.5;
     }
-    .app { max-width: 1280px; margin: 0 auto; padding: 24px 24px 64px; }
+    .app { max-width: 1300px; margin: 0 auto; padding: 20px 24px 64px; }
     header {
       display: flex; align-items: center; justify-content: space-between;
-      gap: 16px; flex-wrap: wrap; padding-bottom: 18px;
+      gap: 14px; flex-wrap: wrap; padding-bottom: 16px;
       border-bottom: 1px solid var(--border);
     }
     .brand { display: flex; align-items: center; gap: 12px; }
@@ -126,94 +136,159 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
       display: grid; place-items: center; font-size: 20px; color: #05101c; font-weight: 900;
       box-shadow: 0 0 24px rgba(34,211,238,0.28);
     }
-    .brand h1 { margin: 0; font-size: 20px; letter-spacing: 0.2px; }
+    .brand h1 { margin: 0; font-size: 19px; letter-spacing: 0.2px; }
     .brand .sub { font-size: 12px; color: var(--muted); }
-    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .btn {
       background: var(--surface); color: var(--text); border: 1px solid var(--border);
-      padding: 8px 14px; border-radius: 9px; font-size: 12.5px; font-weight: 600;
+      padding: 7px 13px; border-radius: 9px; font-size: 12.5px; font-weight: 600;
       cursor: pointer; transition: all 0.15s;
     }
     .btn:hover { border-color: var(--cyan); color: var(--cyan); }
-    .btn.primary {
-      background: linear-gradient(135deg, #06b6d4, #2563eb);
-      color: #fff; border-color: transparent;
-    }
+    .btn.primary { background: linear-gradient(135deg, #06b6d4, #2563eb); color: #fff; border-color: transparent; }
     .btn.primary:hover { filter: brightness(1.1); color: #fff; }
+    .btn.xray-on {
+      background: linear-gradient(135deg, rgba(34,211,238,0.22), rgba(192,132,252,0.24));
+      border-color: var(--cyan); color: var(--cyan);
+      box-shadow: 0 0 18px rgba(34,211,238,0.22);
+    }
+    .btn.fix-btn { border-color: rgba(16,185,129,0.55); color: var(--ok); }
+    .btn.fix-btn:hover { background: rgba(16,185,129,0.12); color: var(--ok); }
     .btn:disabled { opacity: 0.55; cursor: wait; }
 
     .tabs {
-      display: flex; gap: 8px; margin: 20px 0 18px; flex-wrap: wrap;
-      border-bottom: 1px solid var(--border); padding-bottom: 12px;
+      display: flex; gap: 6px; margin: 16px 0 16px; flex-wrap: wrap;
+      border-bottom: 1px solid var(--border); padding-bottom: 10px;
     }
     .tab {
       background: transparent; color: var(--muted); border: 1px solid transparent;
-      padding: 8px 15px; border-radius: 9px; font-size: 13px; font-weight: 700; cursor: pointer;
+      padding: 7px 14px; border-radius: 9px; font-size: 13px; font-weight: 700; cursor: pointer;
     }
     .tab.active { background: var(--surface); color: var(--cyan); border-color: var(--border); }
     .view { display: none; }
     .view.active { display: block; }
 
-    .hero { display: grid; grid-template-columns: 270px 1fr; gap: 16px; }
-    @media (max-width: 820px) { .hero { grid-template-columns: 1fr; } }
-    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; }
-    .gauge-card { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
-    .gauge-wrap { position: relative; width: 136px; height: 136px; }
-    .gauge-wrap svg { transform: rotate(-90deg); width: 136px; height: 136px; }
-    .gauge-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-    .gauge-grade { font-size: 38px; font-weight: 800; line-height: 1; }
-    .gauge-score { font-size: 12.5px; color: var(--muted); margin-top: 4px; font-weight: 600; }
-    .verdict { margin-top: 12px; padding: 4px 12px; border-radius: 999px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.5px; border: 1px solid var(--border); }
+    .scan-banner {
+      display: none; align-items: center; justify-content: space-between; gap: 14px;
+      background: linear-gradient(90deg, rgba(34,211,238,0.12), rgba(168,85,247,0.12));
+      border: 1px solid rgba(34,211,238,0.45); border-radius: 12px;
+      padding: 12px 16px; margin-bottom: 14px; font-size: 13px;
+    }
+    .scan-banner.show { display: flex; }
+    .progress-track { flex: 1; height: 7px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+    .progress-fill { height: 100%; width: 15%; background: linear-gradient(90deg, #22d3ee, #c084fc); transition: width 0.2s; }
 
-    .stats-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .hero { display: grid; grid-template-columns: 245px 1fr; gap: 14px; }
+    @media (max-width: 820px) { .hero { grid-template-columns: 1fr; } }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px; }
+    .gauge-card { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+    .gauge-wrap { position: relative; width: 124px; height: 124px; }
+    .gauge-wrap svg { transform: rotate(-90deg); width: 124px; height: 124px; }
+    .gauge-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    .gauge-grade { font-size: 36px; font-weight: 800; line-height: 1; }
+    .gauge-score { font-size: 12px; color: var(--muted); margin-top: 4px; font-weight: 600; }
+    .verdict { margin-top: 10px; padding: 3px 12px; border-radius: 999px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.4px; border: 1px solid var(--border); }
+
+    .stats-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
     @media (max-width: 640px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } }
-    .stat { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
-    .stat .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
-    .stat .v { font-size: 24px; font-weight: 800; margin-top: 2px; }
+    .stat { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 13px; }
+    .stat .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+    .stat .v { font-size: 22px; font-weight: 800; margin-top: 1px; }
     .v.crit { color: var(--crit); } .v.high { color: var(--high); }
     .v.med { color: var(--med); } .v.low { color: var(--low); }
 
-    .meta-row { display: flex; flex-wrap: wrap; gap: 16px; font-size: 12.5px; color: var(--muted); padding-top: 10px; border-top: 1px solid var(--border); }
+    .meta-row { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; color: var(--muted); padding-top: 9px; border-top: 1px solid var(--border); }
     .meta-row strong { color: var(--text); }
-    .section-title { margin: 24px 0 10px; font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); font-weight: 700; display: flex; align-items: center; justify-content: space-between; }
-    .harness-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(225px, 1fr)); gap: 10px; }
-    .h-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 13px 15px; cursor: pointer; text-align: left; color: var(--text); transition: all 0.15s; }
-    .h-card:hover, .h-card.active { border-color: var(--cyan); box-shadow: 0 0 0 1px var(--cyan); }
-    .h-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-    .h-name { font-weight: 700; font-size: 13px; }
-    .h-grade { font-size: 11.5px; font-weight: 800; padding: 2px 7px; border-radius: 6px; background: var(--surface-2); }
-    .h-meta { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
+    .section-title { margin: 18px 0 9px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 
-    .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
-    .input { flex: 1; min-width: 240px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 9px; padding: 9px 13px; font-size: 13px; outline: none; }
+    .harness-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 9px; }
+    .h-card { background: var(--surface); border: 1px solid var(--border); border-radius: 11px; padding: 11px 14px; cursor: pointer; text-align: left; color: var(--text); transition: all 0.15s; }
+    .h-card:hover, .h-card.active { border-color: var(--cyan); box-shadow: 0 0 0 1px var(--cyan); }
+    .h-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    .h-name { font-weight: 700; font-size: 13px; }
+    .h-grade { font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 6px; background: var(--surface-2); }
+    .h-meta { font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; }
+
+    /* Compact 2-column visual kill-chain cards */
+    .chain-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 820px) { .chain-grid { grid-template-columns: 1fr; } }
+    .chain-card {
+      border: 1px solid rgba(192,132,252,0.45);
+      background: linear-gradient(135deg, rgba(192,132,252,0.09), var(--surface));
+      border-radius: 11px; padding: 12px 14px; cursor: pointer; transition: all 0.15s;
+    }
+    .chain-card:hover { border-color: var(--chain); transform: translateY(-1px); }
+    .chain-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 13px; color: var(--chain); }
+    .chain-flow {
+      margin-top: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11.5px;
+    }
+    .chain-node { background: var(--code-bg); border: 1px solid var(--border); padding: 3px 8px; border-radius: 6px; color: var(--text); }
+    .chain-arrow { color: var(--crit); font-weight: 800; }
+
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+    .input { flex: 1; min-width: 220px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 9px; padding: 8px 13px; font-size: 13px; outline: none; }
     .input:focus { border-color: var(--cyan); }
-    .chip { background: var(--surface); color: var(--muted); border: 1px solid var(--border); padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .chip { background: var(--surface); color: var(--muted); border: 1px solid var(--border); padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; }
     .chip.active { color: var(--text); border-color: var(--cyan); background: rgba(34,211,238,0.12); }
 
-    .finding { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--border); border-radius: 11px; padding: 15px 18px; margin-bottom: 10px; }
+    .comp-group { margin-bottom: 12px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); }
+    .comp-hdr {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 15px; background: var(--surface-2); cursor: pointer; font-weight: 700; font-size: 13px;
+    }
+    .comp-body { padding: 10px 12px 2px; }
+    .comp-group.collapsed .comp-body { display: none; }
+
+    .finding {
+      position: relative; background: var(--surface); border: 1px solid var(--border);
+      border-left: 4px solid var(--border); border-radius: 11px;
+      padding: 13px 16px; margin-bottom: 10px; overflow: hidden;
+    }
     .finding.critical { border-left-color: var(--crit); }
     .finding.high { border-left-color: var(--high); }
     .finding.medium { border-left-color: var(--med); }
     .finding.low { border-left-color: var(--low); }
-    .f-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
-    .f-left { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    @keyframes xraySweep {
+      0% { transform: translateX(-100%); opacity: 0.9; }
+      100% { transform: translateX(220%); opacity: 0; }
+    }
+    .xray-flash::after {
+      content: ""; position: absolute; inset: 0; width: 45%;
+      background: linear-gradient(90deg, transparent, rgba(34,211,238,0.22), rgba(192,132,252,0.18), transparent);
+      animation: xraySweep 0.65s ease-out forwards; pointer-events: none;
+    }
+    .f-head { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; justify-content: space-between; }
+    .f-left { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
     .sev { font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 5px; text-transform: uppercase; }
     .sev.critical { background: rgba(239,68,68,0.18); color: var(--crit); }
     .sev.high { background: rgba(249,115,22,0.18); color: var(--high); }
     .sev.medium { background: rgba(245,158,11,0.18); color: var(--med); }
     .sev.low { background: rgba(56,189,248,0.18); color: var(--low); }
     .pill { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: var(--surface-2); color: var(--muted); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
-    .f-loc { margin-top: 6px; font-size: 12.5px; color: var(--cyan); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
-    .code-frame { margin-top: 8px; background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 0; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; overflow-x: auto; }
-    .code-line { display: flex; padding: 1px 12px; white-space: pre; }
+    .f-loc { margin-top: 5px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--cyan); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .mini-btn { background: transparent; color: var(--muted); border: 1px solid var(--border); border-radius: 6px; padding: 2px 8px; font-size: 11px; cursor: pointer; }
+    .mini-btn:hover { color: var(--cyan); border-color: var(--cyan); }
+
+    .code-frame { margin-top: 7px; background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 7px 0; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; overflow-x: auto; }
+    .code-line { display: flex; padding: 1px 12px; white-space: pre-wrap; word-break: break-word; }
     .code-line.hl { background: rgba(239,68,68,0.14); }
-    .code-ln { width: 42px; color: var(--muted); user-select: none; flex-shrink: 0; text-align: right; padding-right: 12px; }
-    .decoded { margin-top: 8px; background: rgba(239,68,68,0.10); border: 1px solid rgba(239,68,68,0.4); border-radius: 8px; padding: 9px 12px; font-size: 12.5px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; color: #fca5a5; }
+    .code-line.hl-normal { background: rgba(148,163,184,0.06); }
+    .code-ln { width: 38px; color: var(--muted); user-select: none; flex-shrink: 0; text-align: right; padding-right: 10px; }
+    .hidden-chip {
+      display: inline-block; background: rgba(239,68,68,0.2); border: 1px solid rgba(239,68,68,0.55);
+      color: #fca5a5; padding: 0 6px; border-radius: 5px; font-size: 11px; font-weight: 700; margin-left: 4px;
+    }
+    [data-theme="light"] .hidden-chip { color: #b91c1c; }
+    .decoded { margin-top: 7px; background: rgba(239,68,68,0.10); border: 1px solid rgba(239,68,68,0.42); border-radius: 8px; padding: 8px 12px; font-size: 12px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; color: #fca5a5; }
     [data-theme="light"] .decoded { color: #b91c1c; }
-    .f-foot { margin-top: 9px; font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-    .chain-box { border: 1px solid rgba(192,132,252,0.55); background: rgba(192,132,252,0.08); border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; }
-    .empty { text-align: center; padding: 40px 24px; background: var(--surface); border: 1px dashed var(--border); border-radius: 12px; color: var(--muted); }
-    .toast { position: fixed; bottom: 20px; right: 20px; background: var(--surface-2); border: 1px solid var(--cyan); color: var(--text); padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; display: none; box-shadow: 0 8px 30px rgba(0,0,0,0.4); z-index: 99; }
+    .taint-box { margin-top: 7px; background: rgba(192,132,252,0.09); border: 1px solid rgba(192,132,252,0.4); border-radius: 8px; padding: 8px 12px; font-size: 12px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .normal-hint { margin-top: 7px; font-size: 11.5px; color: var(--muted); font-style: italic; }
+    .f-foot { margin-top: 8px; font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+    .fix-panel { margin-top: 12px; border: 1px solid rgba(16,185,129,0.45); background: rgba(16,185,129,0.06); border-radius: 12px; padding: 14px 16px; display: none; }
+    .fix-panel.show { display: block; }
+    .empty { text-align: center; padding: 36px 24px; background: var(--surface); border: 1px dashed var(--border); border-radius: 12px; color: var(--muted); }
+    .toast { position: fixed; bottom: 20px; right: 20px; background: var(--surface-2); border: 1px solid var(--cyan); color: var(--text); padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; display: none; box-shadow: 0 8px 30px rgba(0,0,0,0.45); z-index: 99; }
   </style>
 </head>
 <body>
@@ -227,6 +302,8 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
         </div>
       </div>
       <div class="actions">
+        <button class="btn xray-on" id="xrayToggleBtn"></button>
+        <button class="btn fix-btn" id="fixPreviewBtn"></button>
         <button class="btn primary" id="rescanBtn"></button>
         <button class="btn" id="langBtn"></button>
         <button class="btn" id="themeBtn"></button>
@@ -237,12 +314,20 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
     <div class="tabs">
       <button class="tab active" data-tab="overview" id="tab-overview"></button>
       <button class="tab" data-tab="gate" id="tab-gate"></button>
+      <button class="tab" data-tab="mcp" id="tab-mcp"></button>
       <button class="tab" data-tab="lock" id="tab-lock"></button>
       <button class="tab" data-tab="rules" id="tab-rules"></button>
     </div>
 
+    <div class="scan-banner" id="scanBanner">
+      <span id="scanStatusText">⚡ Scanning…</span>
+      <div class="progress-track"><div class="progress-fill" id="scanProgressFill"></div></div>
+    </div>
+
+    <!-- TAB 1: OVERVIEW -->
     <section class="view active" id="view-overview">
       <div class="hero" id="heroSection"></div>
+      <div class="fix-panel" id="fixPanel"></div>
       <div id="harnessWrap">
         <div class="section-title">
           <span id="harnessTitle"></span>
@@ -252,11 +337,14 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
       </div>
       <div id="chainWrap" style="display:none">
         <div class="section-title"><span id="chainTitle"></span></div>
-        <div id="chainList"></div>
+        <div class="chain-grid" id="chainList"></div>
       </div>
       <div class="section-title">
         <span id="findingsTitle"></span>
-        <span id="visibleCount"></span>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button class="mini-btn" id="groupToggleBtn"></button>
+          <span id="visibleCount"></span>
+        </div>
       </div>
       <div class="toolbar">
         <input class="input" id="searchInput" />
@@ -269,6 +357,7 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
       <div id="findingsList"></div>
     </section>
 
+    <!-- TAB 2: PRE-INSTALL GATE -->
     <section class="view" id="view-gate">
       <div class="card">
         <h3 style="margin:0 0 6px" id="gateHeading"></h3>
@@ -281,6 +370,20 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
       <div id="gateResult" style="margin-top:16px"></div>
     </section>
 
+    <!-- TAB 3: LIVE MCP PROBE -->
+    <section class="view" id="view-mcp">
+      <div class="card">
+        <h3 style="margin:0 0 6px" id="mcpHeading"></h3>
+        <p style="margin:0 0 14px;color:var(--muted);font-size:13px" id="mcpDesc"></p>
+        <div class="toolbar" style="margin-bottom:0">
+          <input class="input" id="mcpInput" />
+          <button class="btn primary" id="mcpBtn"></button>
+        </div>
+      </div>
+      <div id="mcpResult" style="margin-top:16px"></div>
+    </section>
+
+    <!-- TAB 4: ANTI RUG-PULL LOCK -->
     <section class="view" id="view-lock">
       <div class="card">
         <h3 style="margin:0 0 6px" id="lockHeading"></h3>
@@ -293,6 +396,7 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
       <div id="lockResult" style="margin-top:16px"></div>
     </section>
 
+    <!-- TAB 5: OWASP RULES -->
     <section class="view" id="view-rules">
       <div class="toolbar">
         <input class="input" id="ruleSearch" />
@@ -309,101 +413,101 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
     const STR = {
       en: {
         verLabel: "v${TOOL_VERSION} · Live Control Center",
-        rescan: "↻ Re-scan Local",
-        scanning: "Scanning…",
-        theme: "◐ Theme",
-        exportJson: "↓ Export JSON",
-        langSwitch: "🌐 简体中文",
-        tabOverview: "🛡 Dashboard & Findings",
-        tabGate: "🔍 Pre-Install Gate",
-        tabLock: "🔒 Anti Rug-Pull Lock",
-        tabRules: "📋 OWASP Rules",
-        harnessTitle: "Harness Inventory (click to filter)",
-        showAll: "Show All",
-        chainTitle: "⚡ Cross-File Kill Chains",
-        findingsTitle: "Findings Inspector",
+        xrayOn: "⚡ X-Ray View: ON", xrayOff: "👁 Normal View (Hidden)",
+        fixPreview: "🔧 Auto-Fix",
+        rescan: "↻ Re-scan", scanning: "Scanning…",
+        theme: "◐ Theme", exportJson: "↓ JSON", langSwitch: "🌐 简体中文",
+        tabOverview: "🛡 Dashboard", tabGate: "🔍 Pre-Install Gate", tabMcp: "🔌 Live MCP Probe",
+        tabLock: "🔒 Rug-Pull Lock", tabRules: "📋 45 OWASP Rules",
+        harnessTitle: "Harness Inventory (click to filter)", showAll: "Show All",
+        chainTitle: "⚡ Cross-File Kill Chains (click to filter)", findingsTitle: "Findings Inspector",
+        groupOn: "Grouped View", groupOff: "Flat List",
         searchPh: "Filter by rule ID, component, file, OWASP, or decoded payload…",
         all: "All", critical: "Critical", high: "High", medium: "Medium", low: "Low",
         target: "Target", files: "Files", components: "Components", time: "Time",
         clean: "✓ clean", findingsUnit: "findings", filesUnit: "files", compUnit: "comp",
-        shown: "shown", decodedLabel: "X-RAY DECODED PAYLOAD:", fixLabel: "Fix:",
-        remLabel: "Remediation:", cleanEmpty: "✅ Clean scan — no security threats detected.",
-        noMatch: "No findings match current filter.",
+        shown: "groups shown", decodedLabel: "X-RAY DECODED PAYLOAD:", taintLabel: "DATAFLOW TAINT TRACE:",
+        normalHiddenHint: "👁 Normal human view — toggle ⚡ X-Ray View above to reveal hidden Unicode / Base64 payloads.",
+        fixLabel: "Fix:", remLabel: "Remediation:", copyIgnore: "Copy Ignore", copiedIgnore: "Copied .agent-xray.json ignore snippet",
+        cleanEmpty: "✅ Clean scan — no security threats detected.", noMatch: "No findings match current filter.",
         gateHeading: "Pre-Install Gate (Zero Code Executed)",
         gateDesc: "Paste any GitHub repository (owner/repo or URL), npm package (npm:@modelcontextprotocol/server-filesystem), raw file URL, or local directory to X-ray before installing.",
         gatePh: "e.g. anthropics/skills  or  npm:@modelcontextprotocol/server-memory",
         gateBtn: "⚡ X-Ray Target", gateRunning: "X-Raying…",
-        gateLoading: "Downloading & inspecting safely (0 lines executed)…",
-        gateClean: "✅ Clean target — safe to install.",
+        gateLoading: "Downloading & inspecting safely (0 lines executed)…", gateClean: "✅ Clean target — safe to install.",
+        mcpHeading: "Live MCP Server Tool-Poisoning Probe (Read-Only)",
+        mcpDesc: "Connect to a live stdio MCP command (e.g. node server.js) or Streamable HTTP MCP URL (https://...) via read-only initialize + tools/list handshake (NEVER invokes tools/call).",
+        mcpPh: "e.g. https://mcp.example.com/mcp  or  node ./my-mcp-server.js",
+        mcpBtn: "🔌 Probe MCP Tools", mcpRunning: "Probing…",
+        mcpLoading: "Sending read-only JSON-RPC initialize + tools/list…",
         lockHeading: "Anti Rug-Pull Integrity Monitor",
         lockDesc: "Hash every installed Skill, MCP server config, and Hook with SHA-256 so silent upstream updates or unauthorized edits are caught immediately.",
-        lockBtn: "🔒 Create / Update Baseline Lock",
-        verifyBtn: "✓ Verify Integrity Now",
-        ruleSearchPh: "Search 42 OWASP Agentic rules by ID, category, CWE, or keyword…",
-        lockCreated: "✓ Baseline Lock Created",
-        integrityOk: "✓ INTEGRITY VERIFIED",
-        driftFound: "DRIFT DETECTED",
-        rugPull: "⚠ POTENTIAL RUG PULL DETECTED",
+        lockBtn: "🔒 Create / Update Baseline Lock", verifyBtn: "✓ Verify Integrity Now",
+        ruleSearchPh: "Search all 45 OWASP Agentic rules by ID, category, CWE, or keyword…",
+        lockCreated: "✓ Baseline Lock Created", integrityOk: "✓ INTEGRITY VERIFIED",
+        driftFound: "DRIFT DETECTED", rugPull: "⚠ POTENTIAL RUG PULL DETECTED",
         unchanged: "Unchanged", added: "Added", modified: "Modified", removed: "Removed",
+        fixNone: "✓ No auto-fixable issues (hidden Unicode, unpinned npx MCPs, or plaintext MCP secrets).",
+        fixApplyBtn: "Apply Fixes Now (.bak backups)", fixClose: "Close",
         verdicts: {
-          SAFE_local: "HEALTHY", SAFE_check: "SAFE TO INSTALL",
-          LOW_RISK: "LOW RISK", REVIEW: "REVIEW RECOMMENDED",
-          HIGH_RISK: "HIGH RISK — AUDIT REQUIRED",
+          SAFE_local: "HEALTHY", SAFE_check: "SAFE TO INSTALL", LOW_RISK: "LOW RISK",
+          REVIEW: "REVIEW RECOMMENDED", HIGH_RISK: "HIGH RISK — AUDIT REQUIRED",
           DO_NOT_INSTALL_local: "CRITICAL RISKS FOUND", DO_NOT_INSTALL_check: "DO NOT INSTALL"
         }
       },
       zh: {
         verLabel: "v${TOOL_VERSION} · 实时安全控制中心",
-        rescan: "↻ 重新扫描本机",
-        scanning: "扫描中…",
-        theme: "◐ 切换主题",
-        exportJson: "↓ 导出 JSON",
-        langSwitch: "🌐 English",
-        tabOverview: "🛡 安全仪表盘与风险",
-        tabGate: "🔍 安装前审查闸门",
-        tabLock: "🔒 防 Rug-Pull 锁",
-        tabRules: "📋 42 条 OWASP 规则",
-        harnessTitle: "已检测 AI 工具清单（点击筛选）",
-        showAll: "显示全部",
-        chainTitle: "⚡ 跨文件攻击链（Kill Chain）",
-        findingsTitle: "风险详情审查器",
-        searchPh: "搜索规则 ID、组件名、文件路径、OWASP 分类或解码内容…",
+        xrayOn: "⚡ X 光透视：已开启", xrayOff: "👁 正常人类视角（隐藏中）",
+        fixPreview: "🔧 一键修复",
+        rescan: "↻ 重新扫描", scanning: "扫描中…",
+        theme: "◐ 主题", exportJson: "↓ JSON", langSwitch: "🌐 English",
+        tabOverview: "🛡 安全仪表盘", tabGate: "🔍 安装前闸门", tabMcp: "🔌 实时 MCP 探测",
+        tabLock: "🔒 防 Rug-Pull 锁", tabRules: "📋 45 条 OWASP 规则",
+        harnessTitle: "已检测 AI 工具清单（点击筛选）", showAll: "显示全部",
+        chainTitle: "⚡ 跨文件攻击链（点击定位）", findingsTitle: "风险详情审查器",
+        groupOn: "按组件分组", groupOff: "平铺列表",
+        searchPh: "搜索规则 ID、组件名、文件路径、OWASP 分类或解码原文…",
         all: "全部", critical: "严重", high: "高危", medium: "中危", low: "低危",
         target: "扫描目标", files: "文件数", components: "组件数", time: "耗时",
         clean: "✓ 安全", findingsUnit: "条风险", filesUnit: "文件", compUnit: "组件",
-        shown: "已显示", decodedLabel: "X光解码隐藏原文:", fixLabel: "修复建议:",
-        remLabel: "修复建议:", cleanEmpty: "✅ 扫描通过 — 未检测到任何安全风险。",
-        noMatch: "当前筛选条件下无匹配风险项。",
+        shown: "处风险点", decodedLabel: "X光解码隐藏原文:", taintLabel: "跨行污点数据流路径:",
+        normalHiddenHint: "👁 当前为普通编辑器/GitHub 肉眼视角 — 点击右上角「⚡ X 光透视」立即照出隐藏投毒。",
+        fixLabel: "修复建议:", remLabel: "修复建议:", copyIgnore: "复制忽略配置", copiedIgnore: "已复制 .agent-xray.json 忽略规则",
+        cleanEmpty: "✅ 扫描通过 — 未检测到任何安全风险。", noMatch: "当前筛选条件下无匹配风险项。",
         gateHeading: "安装前零执行审查闸门（0 行代码执行）",
         gateDesc: "粘贴任意 GitHub 仓库（owner/repo 或链接）、npm 包（如 npm:@modelcontextprotocol/server-filesystem）、原始文件 URL 或本地目录，安装前先照 X 光。",
         gatePh: "例如：anthropics/skills  或  npm:@modelcontextprotocol/server-memory",
         gateBtn: "⚡ 开始 X 光审查", gateRunning: "正在安全审查…",
-        gateLoading: "正在纯静态拉取并分析（全程 0 行代码执行）…",
-        gateClean: "✅ 目标安全 — 未发现风险，可放心安装。",
+        gateLoading: "正在纯静态拉取并分析（全程 0 行代码执行）…", gateClean: "✅ 目标安全 — 未发现风险，可放心安装。",
+        mcpHeading: "实时 MCP Server 工具投毒探测（只读握手）",
+        mcpDesc: "输入本地 stdio MCP 启动命令（如 node server.js）或远程 HTTP MCP URL（https://...），仅发送只读 initialize + tools/list 握手抓取运行时工具描述，绝不调用 tools/call。",
+        mcpPh: "例如：https://mcp.example.com/mcp  或  node ./my-mcp-server.js",
+        mcpBtn: "🔌 探测 MCP 工具", mcpRunning: "探测中…",
+        mcpLoading: "正在发送只读 JSON-RPC initialize + tools/list…",
         lockHeading: "防 Rug-Pull 完整性基线监控",
         lockDesc: "对本机全部已安装的 Skill、MCP 配置与 Hooks 计算 SHA-256 哈希与结构指纹，上游一旦静默投毒或篡改将立刻告警。",
-        lockBtn: "🔒 生成 / 更新基线锁",
-        verifyBtn: "✓ 立即校验完整性",
-        ruleSearchPh: "搜索全部 42 条 OWASP Agentic 安全规则（支持中英文、ID、CWE）…",
-        lockCreated: "✓ 基线锁已生成",
-        integrityOk: "✓ 完整性校验通过（全部一致）",
-        driftFound: "检测到文件变更",
-        rugPull: "⚠ 疑似静默投毒 / 高危配置篡改（Rug Pull）",
+        lockBtn: "🔒 生成 / 更新基线锁", verifyBtn: "✓ 立即校验完整性",
+        ruleSearchPh: "搜索全部 45 条 OWASP Agentic 安全规则（支持中英文、ID、CWE）…",
+        lockCreated: "✓ 基线锁已生成", integrityOk: "✓ 完整性校验通过（全部一致）",
+        driftFound: "检测到文件变更", rugPull: "⚠ 疑似静默投毒 / 高危配置篡改（Rug Pull）",
         unchanged: "未变更", added: "新增", modified: "修改", removed: "删除",
+        fixNone: "✓ 未发现可自动修复项（隐藏 Unicode、未锁版本 MCP 或明文 MCP 密钥）。",
+        fixApplyBtn: "确认应用修复（自动 .bak 备份）", fixClose: "关闭",
         verdicts: {
-          SAFE_local: "状态健康", SAFE_check: "安全 · 可放心安装",
-          LOW_RISK: "低风险", REVIEW: "建议人工复核",
-          HIGH_RISK: "高风险 · 请先审计",
+          SAFE_local: "状态健康", SAFE_check: "安全 · 可放心安装", LOW_RISK: "低风险",
+          REVIEW: "建议人工复核", HIGH_RISK: "高风险 · 请先审计",
           DO_NOT_INSTALL_local: "发现严重风险", DO_NOT_INSTALL_check: "禁止安装"
         }
       }
     };
 
-    const urlLang = new URLSearchParams(location.search).get("lang");
+    const params = new URLSearchParams(location.search);
+    const urlLang = params.get("lang");
     let LANG = (urlLang === "zh" || urlLang === "en")
       ? urlLang
       : (localStorage.getItem("agent-xray-lang") || I18N_DATA.defaultLocale || (navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en"));
-
+    let XRAY_MODE = params.get("view") === "normal" ? false : true;
+    let GROUPED_MODE = true;
     let REPORT = null;
     let RULES = [];
     let LAST_GATE_REPORT = null;
@@ -414,85 +518,102 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
     const t = () => STR[LANG] || STR.en;
     const esc = (s) => String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
     const gradeColor = (g) => g==="A"?"#10b981":g==="B"?"#06b6d4":g==="C"?"#f59e0b":g==="D"?"#f97316":"#ef4444";
-    const locHarness = (h, fallback) => LANG === "zh" ? (I18N_DATA.harnessZh[h] || fallback) : fallback;
-    const locRule = (ruleId, fb) => {
+    const locHarness = (h, fb) => LANG === "zh" ? (I18N_DATA.harnessZh[h] || fb) : fb;
+    const locRule = (id, fb) => {
       if (LANG !== "zh") return fb;
-      const z = I18N_DATA.ruleZh[ruleId];
+      const z = I18N_DATA.ruleZh[id];
       return z ? { ...fb, title: z.title, owasp: z.owasp, description: z.description || fb.description, remediation: z.remediation } : fb;
     };
     const locSev = (sev) => t()[sev] || sev;
-    const locVerdict = (verdict, mode) => {
-      const v = t().verdicts;
-      return v[verdict + "_" + mode] || v[verdict] || verdict.replace(/_/g, " ");
-    };
+    const locVerdict = (v, m) => t().verdicts[v + "_" + m] || t().verdicts[v] || v.replace(/_/g, " ");
+    const sevRank = { critical: 4, high: 3, medium: 2, low: 1, info: 0 };
 
     function toast(msg) {
       const el = document.getElementById("toast");
-      el.textContent = msg;
-      el.style.display = "block";
-      setTimeout(() => { el.style.display = "none"; }, 3200);
+      el.textContent = msg; el.style.display = "block";
+      setTimeout(() => { el.style.display = "none"; }, 3000);
     }
 
-    function applyStaticTranslations() {
-      const s = t();
-      document.documentElement.lang = LANG === "zh" ? "zh-CN" : "en";
-      document.getElementById("brandVer").textContent = s.verLabel;
-      document.getElementById("rescanBtn").textContent = s.rescan;
-      document.getElementById("langBtn").textContent = s.langSwitch;
-      document.getElementById("themeBtn").textContent = s.theme;
-      document.getElementById("exportBtn").textContent = s.exportJson;
-      document.getElementById("tab-overview").textContent = s.tabOverview;
-      document.getElementById("tab-gate").textContent = s.tabGate;
-      document.getElementById("tab-lock").textContent = s.tabLock;
-      document.getElementById("tab-rules").textContent = s.tabRules;
-      document.getElementById("harnessTitle").textContent = s.harnessTitle;
-      document.getElementById("clearHarnessBtn").textContent = s.showAll;
-      document.getElementById("chainTitle").textContent = s.chainTitle;
-      document.getElementById("findingsTitle").textContent = s.findingsTitle;
-      document.getElementById("searchInput").placeholder = s.searchPh;
-      document.getElementById("chip-all").textContent = s.all;
-      document.getElementById("chip-critical").textContent = s.critical;
-      document.getElementById("chip-high").textContent = s.high;
-      document.getElementById("chip-medium").textContent = s.medium;
-      document.getElementById("chip-low").textContent = s.low;
-      document.getElementById("gateHeading").textContent = s.gateHeading;
-      document.getElementById("gateDesc").textContent = s.gateDesc;
-      document.getElementById("gateInput").placeholder = s.gatePh;
-      document.getElementById("gateBtn").textContent = s.gateBtn;
-      document.getElementById("lockHeading").textContent = s.lockHeading;
-      document.getElementById("lockDesc").textContent = s.lockDesc;
-      document.getElementById("lockBtn").textContent = s.lockBtn;
-      document.getElementById("verifyBtn").textContent = s.verifyBtn;
-      document.getElementById("ruleSearch").placeholder = s.ruleSearchPh;
+    function formatXrayCodeLine(lineText) {
+      let out = esc(lineText);
+      out = out.replace(/\\[HIDDEN_UNICODE_TAGS:(\\d+)\\]/g, (_, cnt) => {
+        const label = LANG === "zh" ? ("⚡ " + cnt + " 个隐形 Unicode Tag 字符") : ("⚡ " + cnt + " hidden Unicode Tags");
+        return '<span class="hidden-chip">' + esc(label) + '</span>';
+      });
+      return out;
     }
 
-    function renderFindingCard(f) {
+    /** Groups multiple findings on the exact same file:line into a single crisp card */
+    function mergeSameLineFindings(findings) {
+      const groups = new Map();
+      for (const f of findings) {
+        const key = f.category === "CHAIN" ? ("chain::" + f.ruleId + "::" + f.component) : (f.filePath + "::" + f.line);
+        const existing = groups.get(key);
+        if (!existing) {
+          groups.set(key, { primary: f, extras: [] });
+        } else {
+          if (sevRank[f.severity] > sevRank[existing.primary.severity]) {
+            existing.extras.push(existing.primary);
+            existing.primary = f;
+          } else {
+            existing.extras.push(f);
+          }
+        }
+      }
+      return Array.from(groups.values());
+    }
+
+    function renderMergedCard(group, animate) {
       const s = t();
+      const f = group.primary;
+      const all = [f, ...group.extras];
       const lr = locRule(f.ruleId, f);
+      const decoded = all.find((x) => x.decodedPayload)?.decodedPayload;
+      const taint = all.find((x) => x.taintTrace && x.taintTrace.length)?.taintTrace;
+      const extraBadges = group.extras.map((e) => {
+        const elr = locRule(e.ruleId, e);
+        return '<span class="pill" title="' + esc(elr.title) + '">+' + esc(e.ruleId) + '</span>';
+      }).join("");
+
       let ctxHtml = "";
       if (f.sourceContext && f.sourceContext.length) {
-        ctxHtml = '<div class="code-frame">' + f.sourceContext.map((c) =>
-          '<div class="code-line' + (c.highlight ? ' hl' : '') + '">' +
-          '<span class="code-ln">' + c.line + '</span>' +
-          '<span>' + esc(c.text) + '</span></div>'
-        ).join("") + '</div>';
+        ctxHtml = '<div class="code-frame">' + f.sourceContext.map((c) => {
+          const lineHtml = XRAY_MODE ? formatXrayCodeLine(c.text) : esc(c.rawText ?? c.text);
+          const cls = c.highlight ? (XRAY_MODE ? " hl" : " hl-normal") : "";
+          return '<div class="code-line' + cls + '"><span class="code-ln">' + c.line + '</span><span>' + lineHtml + '</span></div>';
+        }).join("") + '</div>';
       } else {
         ctxHtml = '<div class="code-frame"><div class="code-line hl"><span class="code-ln">' + f.line + '</span><span>' + esc(f.evidence) + '</span></div></div>';
       }
+
+      const taintHtml = (XRAY_MODE && taint)
+        ? '<div class="taint-box"><strong style="color:var(--chain)">' + esc(s.taintLabel) + '</strong> ' +
+          taint.map((st) => '<span class="pill">L' + st.line + ' ' + esc(st.role) + (st.variable ? ':' + esc(st.variable) : '') + '</span>').join(' <span style="color:var(--crit)">──▶</span> ') +
+          '</div>'
+        : "";
+
+      const ignoreSnippet = JSON.stringify({ ignoreRules: [f.ruleId] });
+
       return (
-        '<div class="finding ' + esc(f.severity) + '">' +
+        '<div class="finding ' + esc(f.severity) + (animate ? ' xray-flash' : '') + '">' +
           '<div class="f-head">' +
             '<div class="f-left">' +
               '<span class="sev ' + esc(f.severity) + '">' + esc(locSev(f.severity)) + '</span>' +
               '<strong>' + esc(lr.title) + '</strong>' +
               '<span class="pill">' + esc(f.ruleId) + '</span>' +
+              extraBadges +
               '<span class="pill">' + esc(lr.owasp) + '</span>' +
             '</div>' +
             '<span class="pill">' + esc(locHarness(f.harness, f.harness)) + ' / ' + esc(f.component) + '</span>' +
           '</div>' +
-          '<div class="f-loc">' + esc(f.relativePath) + ':' + f.line + '</div>' +
+          '<div class="f-loc">' +
+            '<span>' + esc(f.relativePath) + ':' + f.line + '</span>' +
+            '<button class="mini-btn" data-ignore="' + esc(ignoreSnippet) + '">' + esc(s.copyIgnore) + '</button>' +
+          '</div>' +
           ctxHtml +
-          (f.decodedPayload ? '<div class="decoded"><strong>' + esc(s.decodedLabel) + '</strong> ' + esc(f.decodedPayload) + '</div>' : '') +
+          (XRAY_MODE && decoded ? '<div class="decoded"><strong>' + esc(s.decodedLabel) + '</strong> ' + esc(decoded) + '</div>' : '') +
+          (!XRAY_MODE && (decoded || f.ruleId.startsWith("AX-STEGO") || f.ruleId === "AX-INJECT-003") ? '<div class="normal-hint">' + esc(s.normalHiddenHint) + '</div>' : '') +
+          taintHtml +
           '<div class="f-foot">' +
             '<span><strong>' + esc(s.fixLabel) + '</strong> ' + esc(lr.remediation) + '</span>' +
             '<span class="pill">' + esc(f.cwe) + ' · conf:' + esc(f.confidence) + '</span>' +
@@ -537,11 +658,63 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
             '<span>' + esc(s.components) + ': <strong>' + sum.totalComponents + '</strong></span>' +
             '<span>' + esc(s.time) + ': <strong>' + sum.durationMs + 'ms</strong></span>' +
           '</div>' +
-          '<div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:6px">' + cats + '</div>' +
+          '<div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:6px">' + cats + '</div>' +
         '</div>';
     }
 
-    function renderOverview() {
+    function applyStaticTranslations() {
+      const s = t();
+      document.documentElement.lang = LANG === "zh" ? "zh-CN" : "en";
+      document.getElementById("brandVer").textContent = s.verLabel;
+      const xBtn = document.getElementById("xrayToggleBtn");
+      xBtn.textContent = XRAY_MODE ? s.xrayOn : s.xrayOff;
+      xBtn.className = "btn" + (XRAY_MODE ? " xray-on" : "");
+      document.getElementById("fixPreviewBtn").textContent = s.fixPreview;
+      document.getElementById("rescanBtn").textContent = s.rescan;
+      document.getElementById("langBtn").textContent = s.langSwitch;
+      document.getElementById("themeBtn").textContent = s.theme;
+      document.getElementById("exportBtn").textContent = s.exportJson;
+      document.getElementById("tab-overview").textContent = s.tabOverview;
+      document.getElementById("tab-gate").textContent = s.tabGate;
+      document.getElementById("tab-mcp").textContent = s.tabMcp;
+      document.getElementById("tab-lock").textContent = s.tabLock;
+      document.getElementById("tab-rules").textContent = s.tabRules;
+      document.getElementById("harnessTitle").textContent = s.harnessTitle;
+      document.getElementById("clearHarnessBtn").textContent = s.showAll;
+      document.getElementById("chainTitle").textContent = s.chainTitle;
+      document.getElementById("findingsTitle").textContent = s.findingsTitle;
+      document.getElementById("groupToggleBtn").textContent = GROUPED_MODE ? s.groupOn : s.groupOff;
+      document.getElementById("searchInput").placeholder = s.searchPh;
+      document.getElementById("chip-all").textContent = s.all;
+      document.getElementById("chip-critical").textContent = s.critical;
+      document.getElementById("chip-high").textContent = s.high;
+      document.getElementById("chip-medium").textContent = s.medium;
+      document.getElementById("chip-low").textContent = s.low;
+      document.getElementById("gateHeading").textContent = s.gateHeading;
+      document.getElementById("gateDesc").textContent = s.gateDesc;
+      document.getElementById("gateInput").placeholder = s.gatePh;
+      document.getElementById("gateBtn").textContent = s.gateBtn;
+      document.getElementById("mcpHeading").textContent = s.mcpHeading;
+      document.getElementById("mcpDesc").textContent = s.mcpDesc;
+      document.getElementById("mcpInput").placeholder = s.mcpPh;
+      document.getElementById("mcpBtn").textContent = s.mcpBtn;
+      document.getElementById("lockHeading").textContent = s.lockHeading;
+      document.getElementById("lockDesc").textContent = s.lockDesc;
+      document.getElementById("lockBtn").textContent = s.lockBtn;
+      document.getElementById("verifyBtn").textContent = s.verifyBtn;
+      document.getElementById("ruleSearch").placeholder = s.ruleSearchPh;
+    }
+
+    function bindCopyButtons(container) {
+      container.querySelectorAll("[data-ignore]").forEach((btn) => {
+        btn.onclick = () => {
+          navigator.clipboard?.writeText(btn.dataset.ignore).catch(() => {});
+          toast(t().copiedIgnore);
+        };
+      });
+    }
+
+    function renderOverview(animate = false) {
       if (!REPORT) return;
       const s = t();
       const tgt = LANG === "zh" && REPORT.targetLabel === "Local AI Agent Environment" ? "本机 AI Agent 环境" : REPORT.targetLabel;
@@ -564,20 +737,30 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
         hGrid.appendChild(btn);
       });
 
+      // Compact 2-column visual kill-chain cards
       const chains = REPORT.findings.filter((f) => f.category === "CHAIN");
       document.getElementById("chainWrap").style.display = chains.length ? "block" : "none";
-      document.getElementById("chainList").innerHTML = chains.map((c) => {
+      const chainList = document.getElementById("chainList");
+      chainList.innerHTML = chains.map((c) => {
         const lr = locRule(c.ruleId, c);
+        const parts = c.evidence.split(/\\s*(?:-->|\\+)\\s*/);
+        const flowHtml = parts.map((p) => '<span class="chain-node">' + esc(p) + '</span>').join('<span class="chain-arrow">──▶</span>');
         return (
-          '<div class="chain-box">' +
-            '<div style="font-weight:700;color:var(--chain)">⚡ ' + esc(lr.title) + ' <span class="pill">' + esc(c.ruleId) + '</span> <span class="pill">' + esc(c.component) + '</span></div>' +
-            '<div class="code-frame"><div class="code-line hl"><span class="code-ln">⚡</span><span>' + esc(c.evidence) + '</span></div></div>' +
-            '<div style="font-size:12.5px;color:var(--muted);margin-top:6px">' + esc(LANG === "zh" ? lr.remediation : (c.contextNote || c.remediation)) + '</div>' +
+          '<div class="chain-card" data-comp="' + esc(c.component) + '">' +
+            '<div class="chain-head"><span>⚡ ' + esc(lr.title) + '</span><span class="pill">' + esc(c.ruleId) + '</span></div>' +
+            '<div class="chain-flow">' + flowHtml + '</div>' +
           '</div>'
         );
       }).join("");
+      chainList.querySelectorAll(".chain-card").forEach((el) => {
+        el.onclick = () => {
+          document.getElementById("searchInput").value = el.dataset.comp;
+          query = el.dataset.comp.toLowerCase();
+          renderOverview();
+        };
+      });
 
-      const items = REPORT.findings.filter((f) => {
+      const nonChains = REPORT.findings.filter((f) => f.category !== "CHAIN").filter((f) => {
         if (activeSev !== "all" && f.severity !== activeSev) return false;
         if (activeHarness && f.harness !== activeHarness) return false;
         if (query) {
@@ -587,10 +770,45 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
         }
         return true;
       });
-      document.getElementById("visibleCount").textContent = items.length + " / " + REPORT.findings.length + " " + s.shown;
-      document.getElementById("findingsList").innerHTML = items.length
-        ? items.map(renderFindingCard).join("")
-        : '<div class="empty">' + (REPORT.findings.length === 0 ? esc(s.cleanEmpty) : esc(s.noMatch)) + '</div>';
+
+      const merged = mergeSameLineFindings(nonChains);
+      document.getElementById("visibleCount").textContent = merged.length + " " + s.shown;
+      const listEl = document.getElementById("findingsList");
+
+      if (!merged.length) {
+        listEl.innerHTML = '<div class="empty">' + (REPORT.findings.length === 0 ? esc(s.cleanEmpty) : esc(s.noMatch)) + '</div>';
+        return;
+      }
+
+      if (!GROUPED_MODE) {
+        listEl.innerHTML = merged.map((g) => renderMergedCard(g, animate)).join("");
+      } else {
+        const byComp = new Map();
+        for (const g of merged) {
+          const k = g.primary.harness + " › " + g.primary.component;
+          if (!byComp.has(k)) byComp.set(k, []);
+          byComp.get(k).push(g);
+        }
+        let html = "";
+        for (const [k, items] of byComp.entries()) {
+          const onlyLow = items.every((g) => g.primary.severity === "low" || g.primary.severity === "info");
+          const collapsed = onlyLow && items.length >= 4;
+          const highest = items[0].primary.severity;
+          html +=
+            '<div class="comp-group' + (collapsed ? ' collapsed' : '') + '">' +
+              '<div class="comp-hdr">' +
+                '<span>▸ ' + esc(k) + ' <span class="sev ' + esc(highest) + '" style="margin-left:6px">' + items.length + '</span></span>' +
+                '<span class="pill">' + (collapsed ? (LANG === "zh" ? "点击展开低危" : "click to expand") : "▾") + '</span>' +
+              '</div>' +
+              '<div class="comp-body">' + items.map((g) => renderMergedCard(g, animate)).join("") + '</div>' +
+            '</div>';
+        }
+        listEl.innerHTML = html;
+        listEl.querySelectorAll(".comp-hdr").forEach((hdr) => {
+          hdr.onclick = () => hdr.parentElement.classList.toggle("collapsed");
+        });
+      }
+      bindCopyButtons(listEl);
     }
 
     function renderRules() {
@@ -624,28 +842,84 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
       renderHeroInto(heroDiv, data);
       out.innerHTML = "";
       out.appendChild(heroDiv);
+      const merged = mergeSameLineFindings(data.findings.filter((f) => f.category !== "CHAIN"));
       const listDiv = document.createElement("div");
-      listDiv.style.marginTop = "16px";
-      listDiv.innerHTML = data.findings.length
-        ? data.findings.map(renderFindingCard).join("")
+      listDiv.style.marginTop = "14px";
+      listDiv.innerHTML = merged.length
+        ? merged.map((g) => renderMergedCard(g, false)).join("")
         : '<div class="empty">' + esc(t().gateClean) + '</div>';
       out.appendChild(listDiv);
+      bindCopyButtons(listDiv);
+    }
+
+    function startLiveScanStream() {
+      const banner = document.getElementById("scanBanner");
+      const statusTxt = document.getElementById("scanStatusText");
+      const fill = document.getElementById("scanProgressFill");
+      banner.classList.add("show");
+      fill.style.width = "12%";
+      statusTxt.textContent = LANG === "zh" ? "⚡ 正在发现本机 AI Agent 工具…" : "⚡ Discovering installed AI harnesses…";
+
+      const es = new EventSource("/api/scan-stream");
+      es.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "progress") {
+          const p = msg.data;
+          if (p.phase === "scanning-harness" && p.totalHarnesses) {
+            const pct = Math.min(95, Math.round((p.completedHarnesses / p.totalHarnesses) * 90) + 5);
+            fill.style.width = pct + "%";
+            statusTxt.textContent = (LANG === "zh" ? "⚡ 已扫描: " : "⚡ Scanned: ") + p.label + " (" + p.filesScanned + ")";
+          }
+        } else if (msg.type === "done") {
+          fill.style.width = "100%";
+          REPORT = msg.report;
+          renderOverview(true);
+          setTimeout(() => banner.classList.remove("show"), 450);
+          es.close();
+        }
+      };
+      es.onerror = async () => {
+        es.close();
+        const r = await fetch("/api/report");
+        REPORT = await r.json();
+        renderOverview(false);
+        banner.classList.remove("show");
+      };
     }
 
     async function loadInitial() {
       applyStaticTranslations();
-      const [repRes, rulesRes] = await Promise.all([fetch("/api/report"), fetch("/api/rules")]);
-      REPORT = await repRes.json();
+      const rulesRes = await fetch("/api/rules");
       RULES = await rulesRes.json();
-      renderOverview();
       renderRules();
+
+      const statusRes = await fetch("/api/status");
+      const st = await statusRes.json();
+      if (st.ready) {
+        const repRes = await fetch("/api/report");
+        REPORT = await repRes.json();
+        renderOverview(false);
+      } else {
+        startLiveScanStream();
+      }
     }
 
+    document.getElementById("xrayToggleBtn").onclick = () => {
+      XRAY_MODE = !XRAY_MODE;
+      applyStaticTranslations();
+      renderOverview(XRAY_MODE);
+      if (LAST_GATE_REPORT) renderGateReport(LAST_GATE_REPORT);
+    };
+    document.getElementById("groupToggleBtn").onclick = () => {
+      GROUPED_MODE = !GROUPED_MODE;
+      applyStaticTranslations();
+      renderOverview(false);
+    };
     document.getElementById("langBtn").onclick = () => {
       LANG = LANG === "zh" ? "en" : "zh";
       localStorage.setItem("agent-xray-lang", LANG);
       applyStaticTranslations();
-      renderOverview();
+      renderOverview(false);
       renderRules();
       if (LAST_GATE_REPORT) renderGateReport(LAST_GATE_REPORT);
     };
@@ -662,12 +936,12 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
         document.querySelectorAll(".chip").forEach((x) => x.classList.remove("active"));
         c.classList.add("active");
         activeSev = c.dataset.sev;
-        renderOverview();
+        renderOverview(false);
       };
     });
-    document.getElementById("searchInput").oninput = (e) => { query = e.target.value.trim().toLowerCase(); renderOverview(); };
+    document.getElementById("searchInput").oninput = (e) => { query = e.target.value.trim().toLowerCase(); renderOverview(false); };
     document.getElementById("ruleSearch").oninput = renderRules;
-    document.getElementById("clearHarnessBtn").onclick = () => { activeHarness = null; renderOverview(); };
+    document.getElementById("clearHarnessBtn").onclick = () => { activeHarness = null; renderOverview(false); };
     document.getElementById("themeBtn").onclick = () => {
       document.documentElement.dataset.theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     };
@@ -678,20 +952,46 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
       const a = document.createElement("a"); a.href = url; a.download = "agent-xray-report.json"; a.click();
       URL.revokeObjectURL(url);
     };
-    document.getElementById("rescanBtn").onclick = async () => {
-      const btn = document.getElementById("rescanBtn");
-      btn.disabled = true; btn.textContent = t().scanning;
-      try {
-        const res = await fetch("/api/scan", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-        REPORT = await res.json();
-        renderOverview();
-        toast(LANG === "zh"
-          ? "重新扫描完成：" + REPORT.summary.totalFiles + " 个文件（" + REPORT.summary.durationMs + "ms）"
-          : "Re-scanned " + REPORT.summary.totalFiles + " files in " + REPORT.summary.durationMs + "ms");
-      } finally {
-        btn.disabled = false; btn.textContent = t().rescan;
+    document.getElementById("rescanBtn").onclick = () => startLiveScanStream();
+
+    document.getElementById("fixPreviewBtn").onclick = async () => {
+      const panel = document.getElementById("fixPanel");
+      panel.classList.add("show");
+      panel.innerHTML = '<div style="font-size:13px;color:var(--muted)">Computing safe auto-fix preview…</div>';
+      const res = await fetch("/api/fix", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ apply: false }),
+      });
+      const data = await res.json();
+      const s = t();
+      if (!data.actions || data.actions.length === 0) {
+        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><span>' + esc(s.fixNone) + '</span><button class="mini-btn" id="closeFixBtn">' + esc(s.fixClose) + '</button></div>';
+        document.getElementById("closeFixBtn").onclick = () => panel.classList.remove("show");
+        return;
       }
+      panel.innerHTML =
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
+          '<strong style="color:var(--ok)">🔧 ' + data.actions.length + ' safe auto-fix action(s) ready</strong>' +
+          '<div style="display:flex;gap:8px"><button class="btn primary" id="applyFixNowBtn">' + esc(s.fixApplyBtn) + '</button><button class="mini-btn" id="closeFixBtn">' + esc(s.fixClose) + '</button></div>' +
+        '</div>' +
+        '<div style="margin-top:10px;font-family:ui-monospace,Consolas,monospace;font-size:12px">' +
+          data.actions.map((a) => '<div style="padding:4px 0;border-top:1px solid var(--border)"><span class="pill">' + esc(a.kind) + '</span> ' + esc(a.relativePath) + ' — ' + esc(a.description) + '</div>').join("") +
+        '</div>';
+      document.getElementById("closeFixBtn").onclick = () => panel.classList.remove("show");
+      document.getElementById("applyFixNowBtn").onclick = async () => {
+        const applyRes = await fetch("/api/fix", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ apply: true }),
+        });
+        const applied = await applyRes.json();
+        toast("Applied " + applied.actions.length + " fix(es) with .bak backups");
+        panel.classList.remove("show");
+        startLiveScanStream();
+      };
     };
+
     document.getElementById("gateBtn").onclick = async () => {
       const target = document.getElementById("gateInput").value.trim();
       if (!target) return toast(LANG === "zh" ? "请输入 GitHub 仓库、npm:包名、URL 或本地目录" : "Enter a GitHub repo, npm:<pkg>, URL, or local path");
@@ -701,8 +1001,7 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
       out.innerHTML = '<div class="empty">' + esc(t().gateLoading) + '</div>';
       try {
         const res = await fetch("/api/check", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
+          method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ target }),
         });
         const data = await res.json();
@@ -714,6 +1013,42 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
         btn.disabled = false; btn.textContent = t().gateBtn;
       }
     };
+
+    document.getElementById("mcpBtn").onclick = async () => {
+      const target = document.getElementById("mcpInput").value.trim();
+      if (!target) return toast(LANG === "zh" ? "请输入 MCP 启动命令或 HTTP URL" : "Enter an MCP command or HTTP URL");
+      const btn = document.getElementById("mcpBtn");
+      const out = document.getElementById("mcpResult");
+      btn.disabled = true; btn.textContent = t().mcpRunning;
+      out.innerHTML = '<div class="empty">' + esc(t().mcpLoading) + '</div>';
+      try {
+        const res = await fetch("/api/inspect-mcp", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ target }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Probe failed");
+        const toolsHtml = data.tools.map((tl) =>
+          '<div class="finding ' + (tl.findingCount ? 'critical' : 'low') + '">' +
+            '<div class="f-head"><div class="f-left"><strong>' + esc(tl.name) + '</strong><span class="pill">params: ' + esc(tl.params.join(", ") || "none") + '</span></div>' +
+            '<span class="pill">' + (tl.findingCount ? tl.findingCount + ' findings' : '✓ clean') + '</span></div>' +
+            '<div style="font-size:12.5px;color:var(--muted);margin-top:6px">' + esc(tl.description || "(no description)") + '</div>' +
+          '</div>'
+        ).join("");
+        const findingsHtml = mergeSameLineFindings(data.findings).map((g) => renderMergedCard(g, true)).join("");
+        out.innerHTML =
+          '<div class="card" style="margin-bottom:14px">' +
+            '<strong>🔌 ' + esc(data.serverName) + '</strong> <span class="pill">' + esc(data.transport) + '</span> ' +
+            '<span class="pill" style="color:' + gradeColor(data.grade) + '">' + esc(data.grade) + ' · ' + data.score + '/100</span> ' +
+            '<span class="pill">' + data.toolsCount + ' tools · ' + data.durationMs + 'ms</span>' +
+          '</div>' + findingsHtml + toolsHtml;
+      } catch (err) {
+        out.innerHTML = '<div class="empty" style="color:var(--crit)">Error: ' + esc(err.message) + '</div>';
+      } finally {
+        btn.disabled = false; btn.textContent = t().mcpBtn;
+      }
+    };
+
     document.getElementById("lockBtn").onclick = async () => {
       const res = await fetch("/api/lock", { method: "POST" });
       const data = await res.json();
@@ -752,12 +1087,46 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
 
 /**
  * Starts the local zero-dependency interactive Web UI (`agent-xray ui`) bound strictly to 127.0.0.1.
+ * Binds immediately (<50ms) and streams scan progress over SSE so users never stare at a frozen terminal.
  */
 export async function startUiServer(options: UiServerOptions = {}): Promise<UiServerHandle> {
   const host = options.host ?? "127.0.0.1";
   const port = options.port ?? 4319;
   const defaultLocale: Locale = options.defaultLocale ?? "en";
-  let currentReport: ScanReport = options.initialReport ?? (await scan(options.scanOptions ?? { mode: "local" }));
+
+  let currentReport: ScanReport | null = options.initialReport ?? null;
+  let pendingScan: Promise<ScanReport> | null = null;
+  const sseClients = new Set<http.ServerResponse>();
+
+  const broadcastSse = (payload: unknown) => {
+    const line = `data: ${JSON.stringify(payload)}\n\n`;
+    for (const client of sseClients) {
+      try {
+        client.write(line);
+      } catch {
+        sseClients.delete(client);
+      }
+    }
+  };
+
+  const triggerScan = (): Promise<ScanReport> => {
+    if (pendingScan) return pendingScan;
+    pendingScan = scan({
+      ...(options.scanOptions ?? { mode: "local" }),
+      onProgress: (ev: ScanProgressEvent) => {
+        broadcastSse({ type: "progress", data: ev });
+      },
+    })
+      .then((rep) => {
+        currentReport = rep;
+        broadcastSse({ type: "done", report: rep });
+        return rep;
+      })
+      .finally(() => {
+        pendingScan = null;
+      });
+    return pendingScan;
+  };
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", `http://${host}`);
@@ -766,10 +1135,7 @@ export async function startUiServer(options: UiServerOptions = {}): Promise<UiSe
 
     try {
       if (method === "GET" && pathname === "/") {
-        res.writeHead(200, {
-          "Content-Type": "text/html; charset=utf-8",
-          "Cache-Control": "no-store",
-        });
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
         res.end(renderLiveUiHtml(defaultLocale));
         return;
       }
@@ -777,8 +1143,24 @@ export async function startUiServer(options: UiServerOptions = {}): Promise<UiSe
         sendJson(res, 200, { ok: true, version: TOOL_VERSION });
         return;
       }
+      if (method === "GET" && pathname === "/api/status") {
+        sendJson(res, 200, { ready: Boolean(currentReport), scanning: Boolean(pendingScan) });
+        return;
+      }
       if (method === "GET" && pathname === "/api/report") {
-        sendJson(res, 200, currentReport);
+        const rep = currentReport ?? (await triggerScan());
+        sendJson(res, 200, rep);
+        return;
+      }
+      if (method === "GET" && pathname === "/api/scan-stream") {
+        res.writeHead(200, {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache",
+          Connection: "keep-alive",
+        });
+        sseClients.add(res);
+        req.on("close", () => sseClients.delete(res));
+        void triggerScan();
         return;
       }
       if (method === "GET" && pathname === "/api/rules") {
@@ -786,8 +1168,16 @@ export async function startUiServer(options: UiServerOptions = {}): Promise<UiSe
         return;
       }
       if (method === "POST" && pathname === "/api/scan") {
-        currentReport = await scan(options.scanOptions ?? { mode: "local" });
-        sendJson(res, 200, currentReport);
+        const rep = await triggerScan();
+        sendJson(res, 200, rep);
+        return;
+      }
+      if (method === "POST" && pathname === "/api/fix") {
+        const body = await readJsonBody(req);
+        const apply = body.apply === true;
+        const rep = currentReport ?? (await triggerScan());
+        const summary = await applySafeFixes(rep, { dryRun: !apply, pinOnline: true });
+        sendJson(res, 200, summary);
         return;
       }
       if (method === "POST" && pathname === "/api/check") {
@@ -801,6 +1191,19 @@ export async function startUiServer(options: UiServerOptions = {}): Promise<UiSe
         sendJson(res, 200, checkReport);
         return;
       }
+      if (method === "POST" && pathname === "/api/inspect-mcp") {
+        const body = await readJsonBody(req);
+        const target = typeof body.target === "string" ? body.target.trim() : "";
+        if (!target) {
+          sendJson(res, 400, { error: "Missing required `target` field." });
+          return;
+        }
+        const rep = /^https?:\/\//i.test(target)
+          ? await inspectHttpMcp({ url: target })
+          : await inspectStdioMcp(splitCommandLine(target));
+        sendJson(res, 200, rep);
+        return;
+      }
       if (method === "POST" && pathname === "/api/lock") {
         const { lockPath, snapshot } = createLockfile({
           paths: options.scanOptions?.paths,
@@ -808,11 +1211,7 @@ export async function startUiServer(options: UiServerOptions = {}): Promise<UiSe
           includeGlobal: options.scanOptions?.includeGlobal,
           harnesses: options.scanOptions?.harnesses,
         });
-        sendJson(res, 200, {
-          lockPath,
-          entries: snapshot.entries.length,
-          createdAt: snapshot.createdAt,
-        });
+        sendJson(res, 200, { lockPath, entries: snapshot.entries.length, createdAt: snapshot.createdAt });
         return;
       }
       if (method === "POST" && pathname === "/api/verify") {
@@ -833,10 +1232,14 @@ export async function startUiServer(options: UiServerOptions = {}): Promise<UiSe
     }
   });
 
+  // Bind immediately (<50ms) and kick off initial background scan asynchronously!
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, host, () => resolve());
   });
+  if (!currentReport) {
+    void triggerScan();
+  }
 
   const addr = server.address();
   const actualPort = typeof addr === "object" && addr ? addr.port : port;
@@ -845,6 +1248,14 @@ export async function startUiServer(options: UiServerOptions = {}): Promise<UiSe
     port: actualPort,
     close: () =>
       new Promise<void>((resolve, reject) => {
+        for (const c of sseClients) {
+          try {
+            c.end();
+          } catch {
+            // Ignore
+          }
+        }
+        sseClients.clear();
         server.close((err) => (err ? reject(err) : resolve()));
       }),
   };
