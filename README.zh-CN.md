@@ -6,7 +6,7 @@
   </p>
 
   <p>
-    <a href="https://www.npmjs.com/package/agent-xray"><img src="https://img.shields.io/npm/v/agent-xray?color=06b6d4&label=npm" alt="npm version" /></a>
+    <a href="https://www.npmjs.com/package/agent-xray-cli"><img src="https://img.shields.io/npm/v/agent-xray-cli?color=06b6d4&label=npm" alt="npm version" /></a>
     <img src="https://img.shields.io/badge/运行时依赖-0-10b981" alt="0 依赖" />
     <img src="https://img.shields.io/badge/支持工具-26%2B-3b82f6" alt="26+ AI 工具" />
     <img src="https://img.shields.io/badge/OWASP%20规则-45%20条-c084fc" alt="45 条 OWASP 规则" />
@@ -36,37 +36,39 @@
 
 ```bash
 # 1. 自动扫描本机全部 26+ AI 编程工具 + 当前工作区（自动识别中文环境）
-npx agent-xray
+npx agent-xray-cli
 
 # 2. 秒开本地实时交互式 Web 控制中心（<50ms 启动，SSE 实时扫描进度，支持中英切换）
-npx agent-xray ui
+npx agent-xray-cli ui
 
 # 3. 安装前零执行闸门：审查任意 GitHub 仓库或 npm MCP 包（0 行代码执行）
-npx agent-xray check owner/repo
-npx agent-xray check npm:@modelcontextprotocol/server-filesystem
+npx agent-xray-cli check owner/repo
+npx agent-xray-cli check npm:@modelcontextprotocol/server-filesystem
 
 # 4. 实时 MCP Server 工具投毒探测（只读 initialize + tools/list，绝不调用 tools/call）
-npx agent-xray inspect-mcp https://mcp.example.com/mcp
-npx agent-xray inspect-mcp --cmd "node ./my-mcp-server.js"
-npx agent-xray inspect-mcp --from-config ~/.cursor/mcp.json
+npx agent-xray-cli inspect-mcp https://mcp.example.com/mcp
+npx agent-xray-cli inspect-mcp --cmd "node ./my-mcp-server.js"
+npx agent-xray-cli inspect-mcp --from-config ~/.cursor/mcp.json
 
 # 5. 实时目录防篡改守护 & 安全一键修复（自动备份 .bak）
-npx agent-xray watch
-npx agent-xray fix --dry-run
-npx agent-xray fix --apply
+npx agent-xray-cli watch
+npx agent-xray-cli fix --dry-run
+npx agent-xray-cli fix --apply
 
 # 6. 防 Rug-Pull SHA-256 基线锁与校验
-npx agent-xray lock
-npx agent-xray verify
+npx agent-xray-cli lock
+npx agent-xray-cli verify
 ```
 
-### 简体中文实时 Web 控制中心（`npx agent-xray ui`）
+> 全局安装一次即可直接使用短命令 `agent-xray`：`npm i -g agent-xray-cli`（国内免代理加速：`npx --registry=https://registry.npmmirror.com agent-xray-cli`）。
+
+### 简体中文实时 Web 控制中心（`npx agent-xray-cli ui`）
 
 <div align="center">
   <img src="./assets/dashboard-preview-zh.png" alt="agent-xray 简体中文实时 Web 安全中心界面：展示信任分、2列紧凑攻击链图、一键修复与隐形 Unicode 原文解码" width="100%" />
 </div>
 
-> 克隆本仓库后可直接体验：`npx agent-xray ui examples/malicious-skill-demo --no-global --lang zh`，或免安装直接访问在线版 **[liuzhongjikevin.github.io/agent-xray/playground](https://liuzhongjikevin.github.io/agent-xray/playground/)**。
+> 克隆本仓库后可直接体验：`npx agent-xray-cli ui examples/malicious-skill-demo --no-global --lang zh`，或免安装直接访问在线版 **[liuzhongjikevin.github.io/agent-xray/playground](https://liuzhongjikevin.github.io/agent-xray/playground/)**。
 
 ---
 
