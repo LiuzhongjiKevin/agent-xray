@@ -2,7 +2,7 @@
   <img src="./assets/hero-banner.svg" alt="agent-xray — X-ray your AI Agent skills, MCP servers, hooks & rules" width="100%" />
 
   <p>
-    <strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a> · <a href="./docs/playground/index.html">Online Playground</a> · <a href="./docs/ECOSYSTEM_AUDIT_2026.md">2026 Ecosystem Benchmark</a>
+    <strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a> · <a href="https://liuzhongjikevin.github.io/agent-xray/playground/">⚡ Live Online Playground</a> · <a href="./docs/ECOSYSTEM_AUDIT_2026.md">2026 Ecosystem Benchmark</a>
   </p>
 
   <p>
@@ -64,7 +64,7 @@ npx agent-xray verify
   <img src="./assets/terminal-demo.svg" alt="agent-xray terminal output decoding hidden Unicode Tag injection and cross-file kill chains" width="100%" />
 </div>
 
-> Try the live interactive demo right after cloning: `npx agent-xray ui examples/malicious-skill-demo --no-global` — or open the zero-install browser demo at [`docs/playground/index.html`](./docs/playground/index.html).
+> Try the live interactive demo right after cloning: `npx agent-xray ui examples/malicious-skill-demo --no-global` — or launch the zero-install browser demo at **[liuzhongjikevin.github.io/agent-xray/playground](https://liuzhongjikevin.github.io/agent-xray/playground/)**.
 
 ---
 

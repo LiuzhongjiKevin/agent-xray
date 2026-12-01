@@ -20,7 +20,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - name: Self-audit clean fixture
-        run: node dist/cli.js check examples/clean-skill-demo --fail-on low
+      - run: npm run bench
+      - name: Self-audit repository (Grade A · 100/100)
+        run: node dist/cli.js check . --fail-on low
       - name: Verify npm pack manifest
         run: npm run pack:check

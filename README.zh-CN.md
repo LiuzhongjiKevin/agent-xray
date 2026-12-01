@@ -2,7 +2,7 @@
   <img src="./assets/hero-banner.svg" alt="agent-xray — AI Agent 技能 / MCP / Hooks 安全 X 光体检仪" width="100%" />
 
   <p>
-    <a href="./README.md">English</a> · <strong>简体中文</strong> · <a href="./docs/playground/index.html">在线零安装体验版</a> · <a href="./docs/ECOSYSTEM_AUDIT_2026.md">2026 生态基准报告</a>
+    <a href="./README.md">English</a> · <strong>简体中文</strong> · <a href="https://liuzhongjikevin.github.io/agent-xray/playground/">⚡ 在线零安装体验版</a> · <a href="./docs/ECOSYSTEM_AUDIT_2026.md">2026 生态基准报告</a>
   </p>
 
   <p>
@@ -66,7 +66,7 @@ npx agent-xray verify
   <img src="./assets/dashboard-preview-zh.png" alt="agent-xray 简体中文实时 Web 安全中心界面：展示信任分、2列紧凑攻击链图、一键修复与隐形 Unicode 原文解码" width="100%" />
 </div>
 
-> 克隆本仓库后可直接体验：`npx agent-xray ui examples/malicious-skill-demo --no-global --lang zh`，或用浏览器直接打开 [`docs/playground/index.html`](./docs/playground/index.html) 零安装试玩。
+> 克隆本仓库后可直接体验：`npx agent-xray ui examples/malicious-skill-demo --no-global --lang zh`，或免安装直接访问在线版 **[liuzhongjikevin.github.io/agent-xray/playground](https://liuzhongjikevin.github.io/agent-xray/playground/)**。
 
 ---
 
