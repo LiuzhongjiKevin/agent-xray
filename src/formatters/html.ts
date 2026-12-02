@@ -253,7 +253,7 @@ export function formatHtmlReport(report: ScanReport, defaultLocale: Locale = "en
         footerL: "Generated offline by agent-xray · Zero telemetry · Zero execution during inspection",
         footerR: "OWASP Agentic Top 10 (2026) aligned",
         verdicts: {
-          SAFE_local: "HEALTHY", SAFE_check: "SAFE TO INSTALL", LOW_RISK: "LOW RISK",
+          SAFE_local: "HEALTHY", SAFE_check: "LOW ASSESSED RISK", LOW_RISK: "LOW RISK",
           REVIEW: "REVIEW RECOMMENDED", HIGH_RISK: "HIGH RISK — AUDIT REQUIRED",
           DO_NOT_INSTALL_local: "CRITICAL RISKS FOUND", DO_NOT_INSTALL_check: "DO NOT INSTALL"
         }
@@ -272,7 +272,7 @@ export function formatHtmlReport(report: ScanReport, defaultLocale: Locale = "en
         footerL: "由 agent-xray 纯离线生成 · 零数据上报 · 全程零代码执行",
         footerR: "对齐 OWASP Agentic Top 10 (2026)",
         verdicts: {
-          SAFE_local: "状态健康", SAFE_check: "安全 · 可放心安装", LOW_RISK: "低风险",
+          SAFE_local: "状态健康", SAFE_check: "规则评估 · 低风险", LOW_RISK: "低风险",
           REVIEW: "建议人工复核", HIGH_RISK: "高风险 · 请先审计",
           DO_NOT_INSTALL_local: "发现严重风险", DO_NOT_INSTALL_check: "禁止安装"
         }

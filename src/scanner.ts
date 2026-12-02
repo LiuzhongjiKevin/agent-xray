@@ -21,7 +21,7 @@ import {
   type Verdict,
 } from "./types.js";
 
-export const TOOL_VERSION = "1.0.0";
+export const TOOL_VERSION = "1.0.1";
 
 function emptySeverityCounts(): Record<Severity, number> {
   return { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
@@ -125,7 +125,8 @@ export async function scan(options: ScanOptions = {}): Promise<ScanReport> {
     options.paths && options.paths.length === 1 && fs.existsSync(options.paths[0]) && fs.statSync(options.paths[0]).isDirectory()
       ? options.paths[0]
       : options.cwd;
-  const targetPolicy = loadUserPolicy(undefined, baseDir);
+  // Pre-install targets are inputs under review. Only the caller selects policy.
+  const targetPolicy = options.mode === "check" ? {} : loadUserPolicy(undefined, baseDir);
   const policy: UserPolicyConfig = {
     ignoreRules: [...(targetPolicy.ignoreRules ?? []), ...(options.policy?.ignoreRules ?? [])],
     ignorePaths: [...(targetPolicy.ignorePaths ?? []), ...(options.policy?.ignorePaths ?? [])],
@@ -150,6 +151,9 @@ export async function scan(options: ScanOptions = {}): Promise<ScanReport> {
   });
 
   const activeArtifacts = discovery.artifacts.filter((a) => !isIgnoredByPath(a, policy.ignorePaths));
+  if (options.mode === "check" && !activeArtifacts.length) {
+    throw new Error("No scannable files in this target under the selected policy.");
+  }
 
   // Group artifacts by harness for live progress reporting, then by (harness :: component)
   const harnessList = Array.from(discovery.harnessRoots.keys());
@@ -192,7 +196,8 @@ export async function scan(options: ScanOptions = {}): Promise<ScanReport> {
       let content = "";
       try {
         content = fs.readFileSync(artifact.filePath, "utf8");
-      } catch {
+      } catch (error) {
+        if (options.mode === "check") throw error;
         continue;
       }
 
@@ -263,13 +268,14 @@ export async function scan(options: ScanOptions = {}): Promise<ScanReport> {
   );
 
   // Build HarnessSummaries
+  const detected = Array.from(componentMap.values()).flatMap(entry => entry.findings);
   const harnessMap = new Map<HarnessId, HarnessSummary>();
   for (const [harness, rootPath] of discovery.harnessRoots.entries()) {
     const hComps = components.filter((c) => c.harness === harness);
     const hFindings = hComps.flatMap((c) => c.findings);
     const counts = emptySeverityCounts();
     for (const f of hFindings) counts[f.severity]++;
-    const { score, grade } = computeTrustScore(hFindings);
+    const { score, grade } = computeTrustScore(detected.filter(f => f.harness === harness));
     harnessMap.set(harness, {
       harness,
       label: HARNESS_LABELS[harness],
@@ -293,7 +299,9 @@ export async function scan(options: ScanOptions = {}): Promise<ScanReport> {
     categoryCounts[f.category]++;
   }
 
-  const overall = computeTrustScore(allFindings);
+  const overall = computeTrustScore(detected);
+  const highestSeverity = detected.reduce<Severity | undefined>((highest, f) =>
+    !highest || SEVERITY_ORDER[f.severity] > SEVERITY_ORDER[highest] ? f.severity : highest, undefined);
 
   // Optional LLM semantic verification pass on top flagged files
   const llmNotes = options.llm ? await runLlmDeepAudit(allFindings) : undefined;
@@ -307,6 +315,7 @@ export async function scan(options: ScanOptions = {}): Promise<ScanReport> {
       options.targetLabel ??
       (options.paths && options.paths.length > 0 ? options.paths.join(", ") : "Local AI Agent Environment"),
     summary: {
+      highestSeverity,
       score: overall.score,
       grade: overall.grade,
       verdict: overall.verdict,

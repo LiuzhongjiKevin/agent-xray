@@ -2,6 +2,13 @@
 
 All notable changes to `agent-xray` will be documented in this file.
 
+## [1.0.1] - 2026-12-02
+
+- Preserve Unicode subdivision flags and balanced Hebrew/Arabic directional isolates in prose. Unmatched directional controls remain available for review.
+- Limit automatic edits to supported Markdown tag removal and opt-in public npm version pinning. Keep credentials intact for client-specific migration. Return manual review items in the CLI and local dashboard.
+- Keep a recoverable copy of the current revision and check for file changes before writing. The dashboard shows backup paths and rescans after applying.
+- Use caller-selected policy for pre-install checks. Require scannable input for a verdict. Add source-pinned public acceptance cases and a separate labeled prompt evaluation.
+
 ## [1.0.0] - 2026-12-01
 
 ### Added

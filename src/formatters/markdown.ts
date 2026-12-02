@@ -54,7 +54,7 @@ export function formatMarkdownReport(report: ScanReport, locale: Locale = "en"):
   }
 
   if (report.findings.length === 0) {
-    lines.push(zh ? "> ✅ **扫描通过** — 未检测到安全风险。" : "> ✅ **Clean scan** — No security risks detected.");
+    lines.push(zh ? "> 当前报告范围内没有可显示的告警。" : "> No findings to display in the selected report scope.");
     return lines.join("\n");
   }
 

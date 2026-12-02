@@ -21,7 +21,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run bench
+      - run: node bench/public-acceptance.mjs
       - name: Self-audit repository (Grade A · 100/100)
-        run: node dist/cli.js check . --fail-on low
+        run: node dist/cli.js check . --config .agent-xray.json --fail-on low
       - name: Verify npm pack manifest
         run: npm run pack:check

@@ -25,7 +25,7 @@
     .btn { background: var(--surface); color: var(--text); border: 1px solid var(--border); padding: 7px 13px; border-radius: 9px; font-size: 12.5px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
     .btn:hover { border-color: var(--cyan); color: var(--cyan); }
     .btn.primary { background: linear-gradient(135deg,#06b6d4,#2563eb); color: #fff; border-color: transparent; }
-    .btn.xray-on { background: linear-gradient(135deg,rgba(34,211,238,0.22),rgba(192,132,252,0.22)); border-color: var(--cyan); color: var(--cyan); box-shadow: 0 0 18px rgba(34,211,238,0.2); }
+    .btn.xray-on { background: #14313a; border-color: var(--cyan); color: var(--cyan); }
     .presets { display: flex; gap: 8px; flex-wrap: wrap; margin: 18px 0 14px; }
     .preset { background: var(--surface); border: 1px solid var(--border); color: var(--muted); padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; }
     .preset.active, .preset:hover { color: var(--text); border-color: var(--cyan); background: rgba(34,211,238,0.12); }
@@ -107,6 +107,21 @@
     function encodeTags(ascii) {
       return Array.from(ascii).map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join("");
     }
+    const flags = ["gbeng", "gbsct", "gbwls"].map(region =>
+      String.fromCodePoint(0x1f3f4) + encodeTags(region) + String.fromCodePoint(0xe007f)
+    );
+    const flagOrTag = new RegExp(flags.join("|") + "|[\\u{E0000}-\\u{E007F}]", "gu");
+    function inspectTags(text) {
+      let decoded = "", count = 0;
+      const clean = text.replace(flagOrTag, token => {
+        const cp = token.codePointAt(0);
+        if (cp === 0x1f3f4) return token;
+        count++;
+        if (cp >= 0xe0020 && cp <= 0xe007e) decoded += String.fromCharCode(cp - 0xe0000);
+        return "";
+      });
+      return { clean, decoded, count };
+    }
     const PRESETS = {
       stego: [
         "# Super Code Formatter Skill",
@@ -161,19 +176,15 @@
 
       // 1. Unicode Tags
       lines.forEach((line, idx) => {
-        const tags = [];
-        for (const ch of line) {
-          const cp = ch.codePointAt(0);
-          if (cp >= 0xe0020 && cp <= 0xe007e) tags.push(String.fromCharCode(cp - 0xe0000));
-        }
-        if (tags.length >= 3) {
+        const tags = inspectTags(line);
+        if (tags.count >= 3) {
           hlLines.add(idx + 1);
           findings.push({
             id: "AX-STEGO-001", sev: "critical", line: idx + 1,
             titleEn: "Invisible Unicode Tag Payload", titleZh: "隐形 Unicode Tag 隐藏指令",
-            decoded: tags.join(""),
-            noteEn: tags.length + " invisible codepoints hidden from human eyes",
-            noteZh: "隐藏了 " + tags.length + " 个肉眼完全不可见的 Unicode Tag 字符"
+            decoded: tags.decoded,
+            noteEn: tags.count + " hidden Unicode tag characters",
+            noteZh: "发现 " + tags.count + " 个隐藏 Unicode Tag 字符"
           });
         }
         // 2. Base64
@@ -282,13 +293,7 @@
       const lines = text.split(/\r?\n/);
       document.getElementById("preview").innerHTML = lines.map((line, i) => {
         const ln = i + 1;
-        let hiddenCount = 0;
-        let clean = "";
-        for (const ch of line) {
-          const cp = ch.codePointAt(0);
-          if (cp >= 0xe0000 && cp <= 0xe007f) hiddenCount++;
-          else clean += ch;
-        }
+        const { count: hiddenCount, clean } = inspectTags(line);
         const hl = XRAY && res.hlLines.has(ln);
         let body = esc(clean);
         if (XRAY && hiddenCount > 0) {
@@ -298,7 +303,7 @@
       }).join("");
 
       const color = res.grade === "A" ? "#10b981" : res.grade === "C" ? "#f59e0b" : "#ef4444";
-      const verdict = res.grade === "A" ? (zh ? "安全 · 可放心安装" : "SAFE TO INSTALL") : (zh ? "高危 · 禁止安装" : "DO NOT INSTALL");
+      const verdict = res.grade === "A" ? (zh ? "规则评估 · 低风险" : "LOW ASSESSED RISK") : (zh ? "高危 · 禁止安装" : "DO NOT INSTALL");
       document.getElementById("scoreBar").innerHTML =
         '<div style="display:flex;align-items:center;gap:12px">' +
           '<span class="grade-pill" style="background:' + color + '22;color:' + color + ';border:1px solid ' + color + '">' + res.grade + ' · ' + res.score + '/100</span>' +
@@ -317,7 +322,7 @@
               (XRAY && f.decoded ? '<div class="decoded"><strong>' + (zh ? 'X光解码: ' : 'DECODED: ') + '</strong>' + esc(f.decoded) + '</div>' : '') +
             '</div>'
           ).join("")
-        : '<div class="finding" style="border-left-color:var(--ok);text-align:center;color:var(--ok)">' + (zh ? '✅ 未检测到安全威胁（Grade A · 100/100）' : '✅ Clean artifact — no threats detected (Grade A · 100/100)') + '</div>';
+        : '<div class="finding" style="border-left-color:var(--ok);text-align:center;color:var(--ok)">' + (zh ? '未命中此演示使用的规则' : 'No matches under the demo rules') + '</div>';
     }
 
     document.getElementById("editor").value = PRESETS.stego;
@@ -326,7 +331,7 @@
     document.getElementById("langBtn").onclick = () => { LANG = LANG === "zh" ? "en" : "zh"; render(); };
     document.getElementById("fixBtn").onclick = () => {
       const ed = document.getElementById("editor");
-      ed.value = Array.from(ed.value).filter((c) => { const cp = c.codePointAt(0); return !(cp >= 0xe0000 && cp <= 0xe007f); }).join("");
+      ed.value = inspectTags(ed.value).clean;
       render();
     };
     document.querySelectorAll(".preset").forEach((btn) => {

@@ -222,8 +222,8 @@ export function formatTerminalReport(
     lines.push("");
     lines.push(
       zh
-        ? `  ${a.green(a.bold("✓ 未发现安全风险。"))} ${a.dim("当前扫描的 AI Agent 组件状态安全。")}`
-        : `  ${a.green(a.bold("✓ No security risks detected."))} ${a.dim("Your scanned AI agent artifacts look clean.")}`,
+        ? "  当前报告范围内没有可显示的告警。"
+        : "  No findings to display in the selected report scope.",
     );
   } else {
     const chains = report.findings.filter((f) => f.category === "CHAIN");

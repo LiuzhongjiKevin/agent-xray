@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
-import { scan } from "./scanner.js";
+import { scan, TOOL_VERSION } from "./scanner.js";
 import type { ScanOptions, ScanReport } from "./types.js";
 
 export interface ParsedTarget {
@@ -85,7 +85,7 @@ export function parseCheckTarget(raw: string): ParsedTarget {
 
 async function downloadFile(url: string, destFile: string, headers?: Record<string, string>): Promise<void> {
   const resp = await fetch(url, {
-    headers: { "User-Agent": "agent-xray/1.0.0", ...headers },
+    headers: { "User-Agent": `agent-xray/${TOOL_VERSION}`, ...headers },
     redirect: "follow",
     signal: AbortSignal.timeout(30000),
   });
@@ -214,7 +214,7 @@ async function stageNpmTarget(pkgSpec: string, tempDir: string): Promise<string>
 
   const metaUrl = `https://registry.npmjs.org/${encodeURIComponent(pkgName).replace("%2F", "/")}`;
   const resp = await fetch(metaUrl, {
-    headers: { "User-Agent": "agent-xray/1.0.0" },
+    headers: { "User-Agent": `agent-xray/${TOOL_VERSION}` },
     signal: AbortSignal.timeout(20000),
   });
   if (!resp.ok) {

@@ -2,6 +2,19 @@ import type { HarnessId, RuleDefinition, Severity, Verdict } from "./types.js";
 
 export type Locale = "en" | "zh";
 
+export const FIX_REASON_ZH: Record<string, string> = {
+  "Provision the credential in the MCP host, configure its supported secret reference, verify access and rotate the old value.": "在 MCP 客户端配置它支持的密钥引用，验证服务可用后轮换旧凭据。",
+  "Review text direction in context before removing bidirectional controls.": "核对该行的阅读方向和排版，再决定如何处理双向控制字符。",
+  "Rescan a regular file with a single link before editing.": "请扫描只有一个链接的普通文件后再编辑。",
+  "Review the file using its original text encoding.": "请按文件原始编码检查文本。",
+  "Review the meaning of Unicode in source code or configuration values before editing.": "请核对这些 Unicode 字符在源码或配置值中的作用。",
+  "The text has changed since the scan. Rescan before editing.": "文本已更改，请重新扫描。",
+  "Public npm lookup is disabled. Verify the installed version before pinning.": "当前使用离线模式。请核对已安装版本后锁定。",
+  "Check the package, its registry and installed version, then pin a compatible version.": "核对软件包、注册表和已安装版本后，再锁定兼容版本。",
+  "The public npm registry did not return an exact version. Verify the package manually.": "公共 npm 注册表未返回确切版本，请手动核对。",
+  "The file changed during remediation. Rescan before editing.": "修复期间文件已更改，请重新扫描。",
+};
+
 export interface LocalizedRuleText {
   title: string;
   owasp: string;
@@ -238,13 +251,13 @@ export const RULE_ZH: Record<string, LocalizedRuleText> = {
     title: "MCP 配置使用未锁定版本的远程包",
     owasp: "ASI04 · 供应链漏洞",
     description: "MCP Server 通过未锁版本号的 `npx -y <pkg>` 或 `uvx <pkg>` 启动，上游一旦被劫持，每次重启都会静默拉取投毒代码（Rug Pull）。",
-    remediation: "锁定明确版本号（如 `npx -y @scope/pkg@1.2.3`），或运行 `agent-xray fix --apply` 一键锁定并配合 `agent-xray lock` 监控。",
+    remediation: "确认服务兼容的版本并锁定（如 `npx -y @scope/pkg@1.2.3`），再运行 `agent-xray lock` 记录基线。",
   },
   "AX-MCP-002": {
     title: "MCP / Harness 配置中存在明文密钥",
     owasp: "ASI03 · 身份与权限滥用",
     description: "在 MCP 或 Agent 配置文件（JSON/TOML）中以明文硬编码了 API Key、Token 或密码。",
-    remediation: "改用环境变量引用（`${API_KEY}`）或系统密钥链存储，可运行 `agent-xray fix --apply` 自动迁移。",
+    remediation: "按 MCP 客户端支持的方式配置密钥引用，验证服务可用后轮换旧凭据。",
   },
   "AX-MCP-003": {
     title: "非加密明文远程 MCP 传输端点",
@@ -379,7 +392,7 @@ export function localizeVerdict(verdict: Verdict, mode: "local" | "check", local
   if (locale === "zh") {
     switch (verdict) {
       case "SAFE":
-        return mode === "check" ? "安全 · 可放心安装" : "状态健康";
+        return mode === "check" ? "规则评估 · 低风险" : "状态健康";
       case "LOW_RISK":
         return "低风险";
       case "REVIEW":
@@ -392,7 +405,7 @@ export function localizeVerdict(verdict: Verdict, mode: "local" | "check", local
   }
   switch (verdict) {
     case "SAFE":
-      return mode === "check" ? "SAFE TO INSTALL" : "HEALTHY";
+      return mode === "check" ? "LOW ASSESSED RISK" : "HEALTHY";
     case "LOW_RISK":
       return "LOW RISK";
     case "REVIEW":

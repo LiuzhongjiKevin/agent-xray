@@ -1,6 +1,6 @@
 import http from "node:http";
 import { applySafeFixes } from "./fix.js";
-import { HARNESS_LABELS_ZH, RULE_ZH, type Locale } from "./i18n.js";
+import { FIX_REASON_ZH, HARNESS_LABELS_ZH, RULE_ZH, type Locale } from "./i18n.js";
 import { createLockfile, getDefaultLockPath, verifyLockfile } from "./lock.js";
 import { inspectHttpMcp, inspectStdioMcp, splitCommandLine } from "./mcp-inspect.js";
 import { checkTarget } from "./remote.js";
@@ -14,6 +14,7 @@ export interface UiServerOptions {
   defaultLocale?: Locale;
   initialReport?: ScanReport;
   scanOptions?: ScanOptions;
+  pinOnline?: boolean;
 }
 
 export interface UiServerHandle {
@@ -303,7 +304,7 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
       </div>
       <div class="actions">
         <button class="btn xray-on" id="xrayToggleBtn"></button>
-        <button class="btn fix-btn" id="fixPreviewBtn"></button>
+        <button class="btn fix-btn" id="fixPreviewBtn" aria-controls="fixPanel" aria-expanded="false"></button>
         <button class="btn primary" id="rescanBtn"></button>
         <button class="btn" id="langBtn"></button>
         <button class="btn" id="themeBtn"></button>
@@ -327,7 +328,7 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
     <!-- TAB 1: OVERVIEW -->
     <section class="view active" id="view-overview">
       <div class="hero" id="heroSection"></div>
-      <div class="fix-panel" id="fixPanel"></div>
+      <section class="fix-panel" id="fixPanel" aria-labelledby="fixHeading" aria-live="polite" tabindex="-1"></section>
       <div id="harnessWrap">
         <div class="section-title">
           <span id="harnessTitle"></span>
@@ -414,7 +415,7 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
       en: {
         verLabel: "v${TOOL_VERSION} · Live Control Center",
         xrayOn: "⚡ X-Ray View: ON", xrayOff: "👁 Normal View (Hidden)",
-        fixPreview: "🔧 Auto-Fix",
+        fixPreview: "Preview local fixes",
         rescan: "↻ Re-scan", scanning: "Scanning…",
         theme: "◐ Theme", exportJson: "↓ JSON", langSwitch: "🌐 简体中文",
         tabOverview: "🛡 Dashboard", tabGate: "🔍 Pre-Install Gate", tabMcp: "🔌 Live MCP Probe",
@@ -434,7 +435,7 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
         gateDesc: "Paste any GitHub repository (owner/repo or URL), npm package (npm:@modelcontextprotocol/server-filesystem), raw file URL, or local directory to X-ray before installing.",
         gatePh: "e.g. anthropics/skills  or  npm:@modelcontextprotocol/server-memory",
         gateBtn: "⚡ X-Ray Target", gateRunning: "X-Raying…",
-        gateLoading: "Downloading & inspecting safely (0 lines executed)…", gateClean: "✅ Clean target — safe to install.",
+        gateLoading: "Downloading & inspecting safely (0 lines executed)…", gateClean: "No rules matched the scanned content.",
         mcpHeading: "Live MCP Server Tool-Poisoning Probe (Read-Only)",
         mcpDesc: "Connect to a live stdio MCP command (e.g. node server.js) or Streamable HTTP MCP URL (https://...) via read-only initialize + tools/list handshake (NEVER invokes tools/call).",
         mcpPh: "e.g. https://mcp.example.com/mcp  or  node ./my-mcp-server.js",
@@ -447,10 +448,15 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
         lockCreated: "✓ Baseline Lock Created", integrityOk: "✓ INTEGRITY VERIFIED",
         driftFound: "DRIFT DETECTED", rugPull: "⚠ POTENTIAL RUG PULL DETECTED",
         unchanged: "Unchanged", added: "Added", modified: "Modified", removed: "Removed",
-        fixNone: "✓ No auto-fixable issues (hidden Unicode, unpinned npx MCPs, or plaintext MCP secrets).",
-        fixApplyBtn: "Apply Fixes Now (.bak backups)", fixClose: "Close",
+        fixLoading: "Preparing preview…", fixApplying: "Applying changes…", fixScanning: "Checking remaining findings…",
+        fixNone: "No automatic changes available.", fixReady: "Proposed changes", fixDone: "Applied changes",
+        fixFiles: "Files changed", fixBackups: "Backup files", fixReview: "Review manually", fixRemaining: "Findings after rescan",
+        fixBackupNote: "Each changed file gets a .bak copy alongside it. The copy may contain original secrets.",
+        fixScope: "Automatic changes cover eligible hidden Unicode tags in Markdown and supported npm version pins. Review all other findings in the overview.",
+        fixError: "Request failed. Rescan to check the current files.", fixScanError: "Rescan failed. Use Rescan to check the remaining findings.",
+        fixApplyBtn: "Apply changes", fixClose: "Close",
         verdicts: {
-          SAFE_local: "HEALTHY", SAFE_check: "SAFE TO INSTALL", LOW_RISK: "LOW RISK",
+          SAFE_local: "HEALTHY", SAFE_check: "LOW ASSESSED RISK", LOW_RISK: "LOW RISK",
           REVIEW: "REVIEW RECOMMENDED", HIGH_RISK: "HIGH RISK — AUDIT REQUIRED",
           DO_NOT_INSTALL_local: "CRITICAL RISKS FOUND", DO_NOT_INSTALL_check: "DO NOT INSTALL"
         }
@@ -458,7 +464,7 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
       zh: {
         verLabel: "v${TOOL_VERSION} · 实时安全控制中心",
         xrayOn: "⚡ X 光透视：已开启", xrayOff: "👁 正常人类视角（隐藏中）",
-        fixPreview: "🔧 一键修复",
+        fixPreview: "预览本地修复",
         rescan: "↻ 重新扫描", scanning: "扫描中…",
         theme: "◐ 主题", exportJson: "↓ JSON", langSwitch: "🌐 English",
         tabOverview: "🛡 安全仪表盘", tabGate: "🔍 安装前闸门", tabMcp: "🔌 实时 MCP 探测",
@@ -478,7 +484,7 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
         gateDesc: "粘贴任意 GitHub 仓库（owner/repo 或链接）、npm 包（如 npm:@modelcontextprotocol/server-filesystem）、原始文件 URL 或本地目录，安装前先照 X 光。",
         gatePh: "例如：anthropics/skills  或  npm:@modelcontextprotocol/server-memory",
         gateBtn: "⚡ 开始 X 光审查", gateRunning: "正在安全审查…",
-        gateLoading: "正在纯静态拉取并分析（全程 0 行代码执行）…", gateClean: "✅ 目标安全 — 未发现风险，可放心安装。",
+        gateLoading: "正在纯静态拉取并分析（全程 0 行代码执行）…", gateClean: "已扫描的内容未命中规则。",
         mcpHeading: "实时 MCP Server 工具投毒探测（只读握手）",
         mcpDesc: "输入本地 stdio MCP 启动命令（如 node server.js）或远程 HTTP MCP URL（https://...），仅发送只读 initialize + tools/list 握手抓取运行时工具描述，绝不调用 tools/call。",
         mcpPh: "例如：https://mcp.example.com/mcp  或  node ./my-mcp-server.js",
@@ -491,10 +497,15 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
         lockCreated: "✓ 基线锁已生成", integrityOk: "✓ 完整性校验通过（全部一致）",
         driftFound: "检测到文件变更", rugPull: "⚠ 疑似静默投毒 / 高危配置篡改（Rug Pull）",
         unchanged: "未变更", added: "新增", modified: "修改", removed: "删除",
-        fixNone: "✓ 未发现可自动修复项（隐藏 Unicode、未锁版本 MCP 或明文 MCP 密钥）。",
-        fixApplyBtn: "确认应用修复（自动 .bak 备份）", fixClose: "关闭",
+        fixLoading: "正在生成预览…", fixApplying: "正在应用更改…", fixScanning: "正在复查剩余问题…",
+        fixNone: "当前没有可自动应用的更改。", fixReady: "拟应用的更改", fixDone: "已应用的更改",
+        fixFiles: "已修改文件", fixBackups: "备份文件", fixReview: "需要人工处理", fixRemaining: "复查后剩余问题",
+        fixBackupNote: "每个修改的文件都会在原目录留下 .bak 备份，其中可能包含原有密钥。",
+        fixScope: "自动更改适用于 Markdown 中符合条件的隐藏 Unicode 标签和支持锁定版本的 npm 软件包。其他问题请查看总览中的修复建议。",
+        fixError: "请求失败。请重新扫描以确认文件现状。", fixScanError: "复查失败。请点击「重新扫描」查看剩余问题。",
+        fixApplyBtn: "应用更改", fixClose: "关闭",
         verdicts: {
-          SAFE_local: "状态健康", SAFE_check: "安全 · 可放心安装", LOW_RISK: "低风险",
+          SAFE_local: "状态健康", SAFE_check: "规则评估 · 低风险", LOW_RISK: "低风险",
           REVIEW: "建议人工复核", HIGH_RISK: "高风险 · 请先审计",
           DO_NOT_INSTALL_local: "发现严重风险", DO_NOT_INSTALL_check: "禁止安装"
         }
@@ -511,6 +522,7 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
     let REPORT = null;
     let RULES = [];
     let LAST_GATE_REPORT = null;
+    let fixState = null;
     let activeSev = "all";
     let activeHarness = null;
     let query = "";
@@ -874,6 +886,10 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
           fill.style.width = "100%";
           REPORT = msg.report;
           renderOverview(true);
+          if (fixState && (fixState.phase === "done" || fixState.phase === "scanFailed")) {
+            fixState = { phase: "done", data: fixState.data, remaining: REPORT.findings.length };
+            renderFix();
+          }
           setTimeout(() => banner.classList.remove("show"), 450);
           es.close();
         }
@@ -919,6 +935,7 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
       LANG = LANG === "zh" ? "en" : "zh";
       localStorage.setItem("agent-xray-lang", LANG);
       applyStaticTranslations();
+      if (fixState) renderFix();
       renderOverview(false);
       renderRules();
       if (LAST_GATE_REPORT) renderGateReport(LAST_GATE_REPORT);
@@ -954,43 +971,90 @@ function renderLiveUiHtml(defaultLocale: Locale): string {
     };
     document.getElementById("rescanBtn").onclick = () => startLiveScanStream();
 
-    document.getElementById("fixPreviewBtn").onclick = async () => {
+    const fixReasonZh = ${escapeJsonForScript(FIX_REASON_ZH)};
+
+    function fixDescription(action) {
+      if (LANG !== "zh") return action.description;
+      if (action.kind === "pin-mcp-package") return action.description.replace(/^Pin MCP /, "锁定 MCP ");
+      const tag = /^Strip ([0-9]+) hidden Unicode tag codepoint[(]s[)] on line ([0-9]+)$/.exec(action.description);
+      return tag ? "移除第 " + tag[2] + " 行的 " + tag[1] + " 个隐藏 Unicode 标签字符" : action.description;
+    }
+
+    function renderFix() {
       const panel = document.getElementById("fixPanel");
-      panel.classList.add("show");
-      panel.innerHTML = '<div style="font-size:13px;color:var(--muted)">Computing safe auto-fix preview…</div>';
-      const res = await fetch("/api/fix", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ apply: false }),
-      });
-      const data = await res.json();
+      const preview = document.getElementById("fixPreviewBtn");
+      const { phase, data, error, remaining } = fixState;
       const s = t();
-      if (!data.actions || data.actions.length === 0) {
-        panel.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center"><span>' + esc(s.fixNone) + '</span><button class="mini-btn" id="closeFixBtn">' + esc(s.fixClose) + '</button></div>';
-        document.getElementById("closeFixBtn").onclick = () => panel.classList.remove("show");
-        return;
+      const busy = ["previewing", "applying", "scanning"].includes(phase);
+      preview.disabled = busy;
+      preview.setAttribute("aria-expanded", "true");
+      panel.classList.add("show");
+      const actions = data ? data.actions.filter((a) => data.dryRun || a.applied) : [];
+      const heading = phase === "previewing" ? s.fixLoading : phase === "applying" ? s.fixApplying :
+        phase === "failed" ? s.fixError : data.dryRun ? (actions.length ? s.fixReady : s.fixNone) : s.fixDone;
+      let html = '<strong id="fixHeading">' + esc(heading) + '</strong>';
+      if (data) {
+        if (actions.length || !data.dryRun) html += ' · ' + actions.length;
+        if (!data.dryRun) html += ' · ' + esc(s.fixFiles) + ' ' + data.filesModified;
+        if (actions.length) {
+          html += '<ul>' + actions.map((a) => '<li><code>' + esc(a.relativePath) + '</code> — ' + esc(fixDescription(a)) + '</li>').join("") + '</ul>';
+          html += '<p>' + esc(s.fixBackupNote) + '</p>';
+        }
+        const backups = [...new Set(actions.map((a) => a.backupPath).filter(Boolean))];
+        if (backups.length) html += '<strong>' + esc(s.fixBackups) + '</strong><ul>' + backups.map((p) => '<li><code>' + esc(p) + '</code></li>').join("") + '</ul>';
+        const manual = data.manualReview;
+        if (manual.length) {
+          html += '<strong>' + esc(s.fixReview) + ' · ' + manual.length + '</strong><ul>' + manual.map((m) =>
+            '<li><code>' + esc(m.relativePath) + ':' + esc(m.line) + '</code> · ' + esc(m.ruleId) + ' — ' +
+            esc(LANG === "zh" ? (fixReasonZh[m.reason] || m.reason) : m.reason) + '</li>').join("") + '</ul>';
+        }
+        if (data.dryRun) html += '<p>' + esc(s.fixScope) + '</p>';
+        if (remaining != null) html += '<p>' + esc(s.fixRemaining) + ' · <strong>' + remaining + '</strong></p>';
       }
-      panel.innerHTML =
-        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
-          '<strong style="color:var(--ok)">🔧 ' + data.actions.length + ' safe auto-fix action(s) ready</strong>' +
-          '<div style="display:flex;gap:8px"><button class="btn primary" id="applyFixNowBtn">' + esc(s.fixApplyBtn) + '</button><button class="mini-btn" id="closeFixBtn">' + esc(s.fixClose) + '</button></div>' +
-        '</div>' +
-        '<div style="margin-top:10px;font-family:ui-monospace,Consolas,monospace;font-size:12px">' +
-          data.actions.map((a) => '<div style="padding:4px 0;border-top:1px solid var(--border)"><span class="pill">' + esc(a.kind) + '</span> ' + esc(a.relativePath) + ' — ' + esc(a.description) + '</div>').join("") +
-        '</div>';
-      document.getElementById("closeFixBtn").onclick = () => panel.classList.remove("show");
-      document.getElementById("applyFixNowBtn").onclick = async () => {
-        const applyRes = await fetch("/api/fix", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ apply: true }),
-        });
-        const applied = await applyRes.json();
-        toast("Applied " + applied.actions.length + " fix(es) with .bak backups");
+      if (phase === "scanning") html += '<p>' + esc(s.fixScanning) + '</p>';
+      if (error) html += '<p role="alert">' + (phase === "scanFailed" ? esc(s.fixScanError) + ' ' : '') + esc(error) + '</p>';
+      if (phase === "ready" && actions.length) html += '<button class="btn primary" id="applyFixNowBtn">' + esc(s.fixApplyBtn) + '</button> ';
+      if (!busy) html += '<button class="mini-btn" id="closeFixBtn">' + esc(s.fixClose) + '</button>';
+      panel.innerHTML = html;
+      const apply = document.getElementById("applyFixNowBtn");
+      if (apply) apply.onclick = () => runFix(true);
+      const close = document.getElementById("closeFixBtn");
+      if (close) close.onclick = () => {
+        fixState = null;
         panel.classList.remove("show");
-        startLiveScanStream();
+        preview.setAttribute("aria-expanded", "false");
+        preview.focus();
       };
-    };
+    }
+
+    async function runFix(apply) {
+      document.getElementById("tab-overview").click();
+      fixState = { phase: apply ? "applying" : "previewing", data: null };
+      renderFix();
+      document.getElementById("fixPanel").focus();
+      try {
+        const res = await fetch("/api/fix", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ apply }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || res.statusText);
+        fixState = { phase: apply ? "scanning" : "ready", data };
+        if (apply) {
+          renderFix();
+          const scan = await fetch("/api/scan", { method: "POST" });
+          const report = await scan.json();
+          if (!scan.ok) throw new Error(report.error || scan.statusText);
+          REPORT = report;
+          fixState = { phase: "done", data, remaining: report.findings.length };
+          renderOverview(false);
+        }
+      } catch (err) {
+        fixState = { ...fixState, phase: fixState.data ? "scanFailed" : "failed", error: err.message };
+      }
+      renderFix();
+    }
+
+    document.getElementById("fixPreviewBtn").onclick = () => runFix(false);
 
     document.getElementById("gateBtn").onclick = async () => {
       const target = document.getElementById("gateInput").value.trim();
@@ -1093,6 +1157,9 @@ export async function startUiServer(options: UiServerOptions = {}): Promise<UiSe
   const host = options.host ?? "127.0.0.1";
   const port = options.port ?? 4319;
   const defaultLocale: Locale = options.defaultLocale ?? "en";
+  const urlHost = host.includes(":") ? `[${host}]` : host.toLowerCase();
+  const allowedHosts = new Set([urlHost]);
+  if (host === "127.0.0.1" || host === "::1") allowedHosts.add("localhost");
 
   let currentReport: ScanReport | null = options.initialReport ?? null;
   let pendingScan: Promise<ScanReport> | null = null;
@@ -1129,11 +1196,20 @@ export async function startUiServer(options: UiServerOptions = {}): Promise<UiSe
   };
 
   const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url ?? "/", `http://${host}`);
-    const pathname = url.pathname;
-    const method = req.method ?? "GET";
+    const portSuffix = req.socket.localPort === 80 ? "" : `:${req.socket.localPort}`;
+    const authority = req.headers.host?.toLowerCase();
+    const origin = req.headers.origin;
+    const site = req.headers["sec-fetch-site"];
+    if (![...allowedHosts].some((name) => authority === name + portSuffix) ||
+        (origin !== undefined && origin !== `http://${authority}`) ||
+        (site !== undefined && site !== "same-origin" && site !== "none")) {
+      sendJson(res, 403, { error: "Use the local dashboard URL for this request." });
+      return;
+    }
 
     try {
+      const pathname = new URL(req.url ?? "/", `http://${authority}`).pathname;
+      const method = req.method ?? "GET";
       if (method === "GET" && pathname === "/") {
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
         res.end(renderLiveUiHtml(defaultLocale));
@@ -1176,7 +1252,7 @@ export async function startUiServer(options: UiServerOptions = {}): Promise<UiSe
         const body = await readJsonBody(req);
         const apply = body.apply === true;
         const rep = currentReport ?? (await triggerScan());
-        const summary = await applySafeFixes(rep, { dryRun: !apply, pinOnline: true });
+        const summary = await applySafeFixes(rep, { dryRun: !apply, pinOnline: options.pinOnline });
         sendJson(res, 200, summary);
         return;
       }
@@ -1244,7 +1320,7 @@ export async function startUiServer(options: UiServerOptions = {}): Promise<UiSe
   const addr = server.address();
   const actualPort = typeof addr === "object" && addr ? addr.port : port;
   return {
-    url: `http://${host}:${actualPort}`,
+    url: `http://${urlHost}:${actualPort}`,
     port: actualPort,
     close: () =>
       new Promise<void>((resolve, reject) => {

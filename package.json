@@ -1,6 +1,6 @@
 {
   "name": "@chyoki/agent-xray",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "X-ray your AI Agent skills, MCP servers, hooks, and rules before they read your .env. Zero-dependency security scanner & rug-pull detector for Claude Code, Cursor, Codex, Antigravity, DSH, OpenClaw, and VS Code.",
   "keywords": [
     "ai-security",
@@ -50,6 +50,10 @@
   },
   "files": [
     "dist",
+    "docs/ACCEPTANCE.zh-CN.md",
+    "bench/public-acceptance.mjs",
+    "bench/public-blind.py",
+    "bench/public-corpus",
     "README.md",
     "README.zh-CN.md",
     "LICENSE"
@@ -60,6 +64,7 @@
     "dev": "npm run build && node dist/cli.js",
     "test": "npm run clean && tsc -p tsconfig.json && node -e \"const fs=require('node:fs'),cp=require('node:child_process');const files=fs.readdirSync('dist/test').filter(f=>f.endsWith('.test.js')).map(f=>'dist/test/'+f);const r=cp.spawnSync(process.execPath,['--test',...files],{stdio:'inherit'});process.exit(r.status??1)\" && npm run build",
     "bench": "npm run build && node bench/run-bench.mjs",
+    "test:public": "npm run build && node bench/public-acceptance.mjs",
     "typecheck": "tsc --noEmit",
     "pack:check": "npm run build && npm pack --dry-run",
     "prepublishOnly": "npm test"

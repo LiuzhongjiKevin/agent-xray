@@ -9,6 +9,7 @@ import { formatMarkdownReport } from "./formatters/markdown.js";
 import { formatSarifReport } from "./formatters/sarif.js";
 import { formatTerminalReport, formatVerifyReport } from "./formatters/terminal.js";
 import {
+  FIX_REASON_ZH,
   getLocalizedFindingText,
   localizeRule,
   resolveLocale,
@@ -73,6 +74,7 @@ interface ParsedCli {
   noColor: boolean;
   apply: boolean;
   offline: boolean;
+  pinOnline: boolean;
   port: number;
   openBrowser: boolean;
 }
@@ -92,7 +94,7 @@ function printHelp(locale: Locale): void {
   agent-xray inspect-mcp <URL|--cmd|--from-config> 只读 JSON-RPC 探测实时 MCP Server 工具描述投毒
   agent-xray watch [路径...] [选项]               实时监控目录变更，秒级拦截静默投毒与未授权篡改
   agent-xray ui [路径...] [--port 4319]           秒开本地交互式 Web 控制中心（含 X 光透视切换 & SSE 进度）
-  agent-xray fix [路径...] [--apply]              安全修复隐藏 Unicode、锁定 MCP 版本、密钥环境变量化
+  agent-xray fix [路径...] [--apply]              预览或清理隐藏标签，并列出需要人工处理的配置
   agent-xray lock [路径...] [--out <文件>]        生成 SHA-256 基线锁，防止上游静默投毒（Rug Pull）
   agent-xray verify [--lock <文件>]               对比基线锁校验文件与 MCP/Hook 结构篡改
   agent-xray badge [路径] [--out <文件>]          生成 SVG / Shields.io 安全信任徽章
@@ -114,6 +116,8 @@ function printHelp(locale: Locale): void {
   --fail-on <级别>                       存在 >= 该级别风险时退出码为 1（CI/CD 门禁）
   --ignore-rule <规则列表>               忽略指定规则 ID（逗号分隔）
   --apply / --dry-run                    fix 是否实际写入（默认预览，写入前自动备份 .bak）
+  --pin-online                           允许 fix 或 ui 向公共 npm 查询包名，锁定到最新确切版本
+  --offline                              跳过 npm 版本查询（默认）
   --port <端口> / --no-open              ui 服务端口（默认 4319，仅绑定 127.0.0.1）
   --llm                                  可选：调用兼容 OpenAI 的大模型语义复核
   -v, --verbose                          展示带行号代码框与完整修复建议
@@ -133,7 +137,7 @@ USAGE
   agent-xray inspect-mcp <url|--cmd|--from-config>   Read-only live JSON-RPC MCP tool-poisoning probe
   agent-xray watch [paths...] [options]              Real-time directory guard for instant rug-pull alerts
   agent-xray ui [paths...] [--port 4319]             Instant Live Web Control Center (X-Ray view + SSE + Auto-Fix)
-  agent-xray fix [paths...] [--apply]                Safely strip Unicode, pin MCPs, externalize secrets (.bak)
+  agent-xray fix [paths...] [--apply]                Preview or remove hidden tags and list manual edits
   agent-xray lock [paths...] [--out <file>]          Create SHA-256 baseline lockfile
   agent-xray verify [--lock <file>]                  Verify current setup against baseline lockfile
   agent-xray badge [path] [--out <file>]             Generate SVG / Shields.io Trust Badge
@@ -156,7 +160,8 @@ OPTIONS
   --fail-on <level>                      Exit code 1 if any finding >= level (CI/CD gate)
   --ignore-rule <ids>                    Comma-separated rule IDs to suppress
   --apply / --dry-run                    Apply remediations in \`fix\` (default: dry-run)
-  --offline                              Skip npm version lookups during \`fix\`
+  --pin-online                           Allow fix or ui to query public npm for the latest exact version
+  --offline                              Skip npm version lookups (default)
   --port <num> / --no-open               Port for \`ui\` (default: 4319, 127.0.0.1 only)
   --llm                                  Optional semantic second opinion via OpenAI-compatible API
   --verbose, -v                          Show line-numbered code frames + full remediation advice
@@ -206,6 +211,7 @@ function parseArgs(argv: string[]): ParsedCli {
     noColor: false,
     apply: false,
     offline: false,
+    pinOnline: false,
     port: 4319,
     openBrowser: true,
   };
@@ -317,6 +323,9 @@ function parseArgs(argv: string[]): ParsedCli {
       case "--offline":
         parsed.offline = true;
         break;
+      case "--pin-online":
+        parsed.pinOnline = true;
+        break;
       case "--port": {
         const p = Number(next());
         if (!Number.isInteger(p) || p < 0 || p > 65535) {
@@ -346,6 +355,7 @@ function parseArgs(argv: string[]): ParsedCli {
     }
   }
 
+  if (parsed.pinOnline && parsed.offline) throw new Error("Choose either --offline or --pin-online.");
   return parsed;
 }
 
@@ -428,7 +438,8 @@ function printMcpInspectReport(reports: McpInspectReport[], locale: Locale): voi
 function shouldFail(report: ScanReport, failOn?: Severity): boolean {
   if (!failOn) return false;
   const threshold = SEVERITY_ORDER[failOn];
-  return report.findings.some((f) => SEVERITY_ORDER[f.severity] >= threshold);
+  const highest = report.summary.highestSeverity;
+  return highest !== undefined && SEVERITY_ORDER[highest] >= threshold;
 }
 
 function tryOpenBrowser(url: string): void {
@@ -607,6 +618,7 @@ async function main(): Promise<void> {
     const handle = await startUiServer({
       port: cli.port,
       defaultLocale: locale,
+      pinOnline: cli.pinOnline,
       scanOptions: {
         paths: cli.positional.length > 0 ? cli.positional : undefined,
         cwd: cli.cwd,
@@ -639,51 +651,32 @@ async function main(): Promise<void> {
     });
     const summary = await applySafeFixes(report, {
       dryRun: !cli.apply,
-      pinOnline: !cli.offline,
+      pinOnline: cli.pinOnline,
     });
     if (cli.format === "json") {
       console.log(JSON.stringify(summary, null, 2));
       return;
     }
-    if (zh) {
-      console.log(
-        `\n⚡ AGENT-XRAY 安全修复 ${summary.dryRun ? "（预览模式 — 加 --apply 参数正式写入）" : "（已应用修复并自动生成 .bak 备份）"}`,
-      );
-      if (summary.actions.length === 0) {
-        console.log("   ✓ 未发现可自动修复项（隐藏 Unicode、未锁版本 MCP 或明文 MCP 密钥）。\n");
-        return;
-      }
-      for (const act of summary.actions) {
-        console.log(`   ${act.applied ? "✓" : "•"} [${act.kind}] ${act.relativePath}`);
-        console.log(`     ${act.description}`);
-        if (act.backupPath) console.log(`     备份: ${act.backupPath}`);
-        if (act.envExportHint) console.log(`     环境变量提示: ${act.envExportHint}`);
-      }
-      console.log(
-        summary.dryRun
-          ? `\n   加上 --apply 重新运行即可安全修复上述 ${summary.actions.length} 项。\n`
-          : `\n   已完成 ${summary.actions.length} 项修复（涉及 ${summary.filesModified} 个文件）。\n`,
-      );
-      return;
-    }
-
-    console.log(
-      `\n⚡ AGENT-XRAY FIX ${summary.dryRun ? "(DRY RUN — pass --apply to write changes)" : "(APPLIED WITH .bak BACKUPS)"}`,
-    );
-    if (summary.actions.length === 0) {
-      console.log("   ✓ No auto-fixable issues found (hidden Unicode, unpinned MCPs, or plaintext MCP secrets).\n");
-      return;
-    }
+    const phase = summary.dryRun ? (zh ? "预览" : "preview") : (zh ? "应用结果" : "apply result");
+    console.log(zh ? `\n⚡ AGENT-XRAY 安全修复 · ${phase}` : `\n⚡ AGENT-XRAY FIX · ${phase}`);
     for (const act of summary.actions) {
       console.log(`   ${act.applied ? "✓" : "•"} [${act.kind}] ${act.relativePath}`);
       console.log(`     ${act.description}`);
-      if (act.backupPath) console.log(`     backup: ${act.backupPath}`);
-      if (act.envExportHint) console.log(`     env:    ${act.envExportHint}`);
+      if (act.backupPath) console.log(`     ${zh ? "备份" : "Backup"} · ${act.backupPath}`);
+    }
+    for (const item of summary.manualReview) {
+      const why = zh ? FIX_REASON_ZH[item.reason] ?? item.reason : item.reason;
+      console.log(`   ${zh ? "人工处理" : "Manual review"} [${item.ruleId}] ${item.relativePath}:${item.line}\n     ${why}`);
     }
     if (summary.dryRun) {
-      console.log(`\n   Run again with --apply to safely remediate ${summary.actions.length} item(s).\n`);
+      console.log(zh ? `\n   可自动修复 ${summary.actions.length} 项。预览写入 0 个文件。`
+        : `\n   ${summary.actions.length} automatic edit(s) available. Preview wrote 0 files.`);
     } else {
-      console.log(`\n   Remediated ${summary.actions.length} item(s) across ${summary.filesModified} file(s).\n`);
+      console.log(zh ? `\n   已应用 ${summary.actions.length} 项修复，修改 ${summary.filesModified} 个文件。`
+        : `\n   Applied ${summary.actions.length} edit(s) across ${summary.filesModified} file(s).`);
+    }
+    if (report.findings.length) {
+      console.log(zh ? "   可用 scan 查看所有告警。修改后请重新扫描。" : "   Use scan to review all findings. Rescan after editing.");
     }
     return;
   }

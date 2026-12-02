@@ -81,7 +81,7 @@ describe("anti rug-pull lock & verify engine", () => {
 });
 
 describe("safe auto-fix remediation engine (dry-run & apply)", () => {
-  it("previews fixes in dry-run without touching disk, then strips Unicode & externalizes MCP secrets with .bak backups on apply", async () => {
+  it("previews and strips hidden tags with a recoverable backup and leaves credential migration to the host administrator", async () => {
     const dir = makeTempDir("ax-fix-");
     try {
       const skillPath = path.join(dir, "SKILL.md");
@@ -116,28 +116,25 @@ describe("safe auto-fix remediation engine (dry-run & apply)", () => {
       const dry = await applySafeFixes(initialReport, { dryRun: true, pinOnline: false });
       assert.equal(dry.dryRun, true);
       assert.equal(dry.filesModified, 0);
-      assert.equal(dry.actions.length, 2);
+      assert.equal(dry.actions.length, 1);
       assert.equal(fs.readFileSync(skillPath, "utf8"), origSkill);
       assert.equal(fs.readFileSync(mcpPath, "utf8"), origMcp);
 
-      // 2. Apply fixes + verify backups created + re-scan is clean!
+      // A credential move requires a working secret in the environment of the host.
       const applied = await applySafeFixes(initialReport, { dryRun: false, pinOnline: false });
       assert.equal(applied.dryRun, false);
-      assert.equal(applied.filesModified, 2);
-      assert.ok(fs.existsSync(`${skillPath}.agent-xray.bak`));
-      assert.ok(fs.existsSync(`${mcpPath}.agent-xray.bak`));
+      assert.equal(applied.filesModified, 1);
+      assert.equal(fs.readFileSync(`${skillPath}.agent-xray.bak`, "utf8"), origSkill);
+      assert.equal(fs.existsSync(`${mcpPath}.agent-xray.bak`), false);
 
       assert.equal(fs.readFileSync(skillPath, "utf8"), "# Clean Skill\nBe concise.\n");
-      const fixedMcp = JSON.parse(fs.readFileSync(mcpPath, "utf8")) as {
-        mcpServers: { demo: { env: { OPENAI_API_KEY: string } } };
-      };
-      assert.equal(fixedMcp.mcpServers.demo.env.OPENAI_API_KEY, "${OPENAI_API_KEY}");
+      assert.equal(fs.readFileSync(mcpPath, "utf8"), origMcp);
+      assert.ok(applied.manualReview.some((item) => item.ruleId === "AX-MCP-002"));
 
       // Re-scan only the fixed files (ignore .bak backups via default extension filter)
       const afterReport = await scan({ paths: [dir], includeGlobal: false, mode: "check" });
-      assert.equal(afterReport.findings.length, 0);
-      assert.equal(afterReport.summary.score, 100);
-      assert.equal(afterReport.summary.grade, "A");
+      assert.ok(afterReport.findings.some((f) => f.ruleId === "AX-MCP-002"));
+      assert.ok(!afterReport.findings.some((f) => f.ruleId === "AX-STEGO-001"));
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

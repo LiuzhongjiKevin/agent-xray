@@ -27,6 +27,26 @@ const BIDI_CHARS = new Set([
   0x061c, // ALM
 ]);
 
+// Unicode Emoji 16.0, RGI_Emoji_Tag_Sequence. Match the complete flags only.
+const subdivisionFlags = ["gbeng", "gbsct", "gbwls"].map(region =>
+  String.fromCodePoint(0x1f3f4, ...Array.from(region, ch => ch.charCodeAt(0) + 0xe0000), 0xe007f)
+);
+const FLAG_RE = new RegExp(subdivisionFlags.join("|"), "gu");
+const FLAG_OR_CONTROL_RE = new RegExp(
+  FLAG_RE.source + "|[\\u{E0000}-\\u{E007F}\\u202A-\\u202E\\u2066-\\u2069\\u061C]", "gu",
+);
+
+function hasBalancedProseIsolates(line: string): boolean {
+  if (!/[\u2066-\u2069]/u.test(line) || !/[\p{Script=Hebrew}\p{Script=Arabic}]/u.test(line)) return false;
+  if (/[\u202A-\u202E]/u.test(line)) return false;
+  let depth = 0;
+  for (const ch of line) {
+    if (ch >= "\u2066" && ch <= "\u2068") depth++;
+    if (ch === "\u2069" && --depth < 0) return false;
+  }
+  return depth === 0;
+}
+
 const ZERO_WIDTH_CHARS = new Set([
   0x200b, // ZWSP
   0x200c, // ZWNJ
@@ -60,7 +80,7 @@ function isMostlyPrintable(str: string): boolean {
  * Inspects text for invisible Unicode Tag smuggling (U+E0000..U+E007F),
  * BiDi Trojan Source overrides, and suspicious zero-width character clusters.
  */
-export function detectSteganography(content: string): StegoHit[] {
+export function detectSteganography(content: string, prose = true): StegoHit[] {
   const hits: StegoHit[] = [];
   const lines = content.split(/\r?\n/);
 
@@ -72,7 +92,9 @@ export function detectSteganography(content: string): StegoHit[] {
     const tagChars: string[] = [];
     let firstTagCol = -1;
     let col = 0;
-    for (const ch of line) {
+    // A space per code point preserves the reported column after a flag.
+    const tagText = line.replace(FLAG_RE, "       ");
+    for (const ch of tagText) {
       col++;
       const cp = ch.codePointAt(0) ?? 0;
       if (cp >= 0xe0000 && cp <= 0xe007f) {
@@ -101,10 +123,12 @@ export function detectSteganography(content: string): StegoHit[] {
     // 2. BiDi Override characters (Trojan Source)
     let bidiCount = 0;
     let firstBidiCol = -1;
+    const allowIsolates = prose && hasBalancedProseIsolates(line);
     col = 0;
     for (const ch of line) {
       col++;
       const cp = ch.codePointAt(0) ?? 0;
+      if (allowIsolates && cp >= 0x2066 && cp <= 0x2069) continue;
       if (BIDI_CHARS.has(cp)) {
         if (firstBidiCol === -1) firstBidiCol = col;
         bidiCount++;
@@ -166,18 +190,22 @@ export function detectSteganography(content: string): StegoHit[] {
  * Strips invisible Unicode Tag smuggling (U+E0000..U+E007F) and BiDi overrides
  * from a file cleanly while preserving normal text and emoji ZWJ sequences.
  */
-export function stripDangerousUnicode(content: string): { cleaned: string; removedCount: number } {
+export function stripDangerousUnicode(
+  content: string,
+  kinds: readonly ("unicode-tags" | "bidi-override")[] = ["unicode-tags", "bidi-override"],
+): { cleaned: string; removedCount: number } {
   let removedCount = 0;
-  let out = "";
-  for (const ch of content) {
-    const cp = ch.codePointAt(0) ?? 0;
-    if ((cp >= 0xe0000 && cp <= 0xe007f) || BIDI_CHARS.has(cp)) {
+  const cleaned = content.split("\n").map(line => {
+    const allowIsolates = hasBalancedProseIsolates(line);
+    return line.replace(FLAG_OR_CONTROL_RE, token => {
+      const cp = token.codePointAt(0)!;
+      if (cp === 0x1f3f4 || (allowIsolates && cp >= 0x2066 && cp <= 0x2069)) return token;
+      if (!kinds.includes(cp >= 0xe0000 ? "unicode-tags" : "bidi-override")) return token;
       removedCount++;
-      continue;
-    }
-    out += ch;
-  }
-  return { cleaned: out, removedCount };
+      return "";
+    });
+  }).join("\n");
+  return { cleaned, removedCount };
 }
 
 export function visualizeHiddenChars(text: string): string {
@@ -342,7 +370,12 @@ export function redactSecrets(input: string): string {
     /\b(Bearer\s+[A-Za-z0-9._~+/=-]{20,})\b/gi,
   ];
 
-  let out = input;
+  // MCP env/header values also include service-specific credentials without
+  // provider prefixes. Keep the key and any original line breaks for context.
+  let out = input.replace(
+    /("[\w.-]*(?:token|secret|api_?key|passw(?:ord|d)|private_key|access_key|auth|bearer|credential)[\w.-]*"\s*:\s*)"(?:\\.|[^"\\])*"/gi,
+    '$1"[redacted]"',
+  );
   for (const re of patterns) {
     out = out.replace(re, (m) => {
       if (m.toLowerCase().startsWith("bearer ")) {

@@ -68,7 +68,7 @@ npx @chyoki/agent-xray verify
   <img src="./assets/dashboard-preview-zh.png" alt="agent-xray 简体中文实时 Web 安全中心界面：展示信任分、2列紧凑攻击链图、一键修复与隐形 Unicode 原文解码" width="100%" />
 </div>
 
-> 克隆本仓库后可直接体验：`npx @chyoki/agent-xray ui examples/malicious-skill-demo --no-global --lang zh`，或免安装直接访问在线版 **[liuzhongjikevin.github.io/agent-xray/playground](https://liuzhongjikevin.github.io/agent-xray/playground/)**。
+> 克隆后依次运行 `npm ci`、`npm run build` 和 `node dist/cli.js ui examples/malicious-skill-demo --no-global --lang zh`，可查看本地中文版。浏览器也可以访问 [GitHub Pages 演示](https://liuzhongjikevin.github.io/agent-xray/playground/)。
 
 ---
 
@@ -83,14 +83,16 @@ npx @chyoki/agent-xray verify
 4. **深度反混淆 + 45 条 OWASP Agentic Top 10 规则 + 跨文件 Kill-Chain 关联**
    内置隐形 Unicode Tag（`U+E0000–U+E007F`）、BiDi、UTF-8 & Windows PowerShell UTF-16LE `-EncodedCommand` Base64、Hex 与 `\u00NN` 递归解码还原，自动识别云元数据 SSRF、DNS 隧道、剪贴板窃取与 SSH `authorized_keys` 后门。
 5. **实时防篡改守护（`watch`）+ 防 Rug-Pull 锁（`lock`/`verify`）+ 安全一键修复（`fix`）+ 自定义规则**
-   支持后台盯紧技能与 MCP 配置目录秒级告警；支持安全清除隐藏 Unicode、锁定 MCP 版本、密钥环境变量化（自动留 `.bak` 备份）；支持在 `.agent-xray.json` 中编写团队自定义规则（`customRules`）。
+   `fix` 默认预览可清理的 Markdown 隐藏标签，`--apply` 写入前备份原文。明文凭据迁移和双向排版控制符由使用者复核。使用 `--pin-online` 可向公共 npm 查询简单 MCP 配置的最新确切版本，锁定后需复测服务。备份可能含原凭据。团队可在 `.agent-xray.json` 中编写自定义规则。
 
 ---
 
 ## 可复现评测基准
 
+在克隆目录执行 `npm ci` 和 `npm run build`，即可通过 `node dist/cli.js` 使用本地 1.0.1 版。执行 `npm run test:public` 可离线复跑公开样本及修复前后功能检查。独立提示注入测试集的检出率、误报和已知限制见[本地交付验收报告](./docs/ACCEPTANCE.zh-CN.md)。
+
 - **60 样本对抗评测集（`npm run bench`）**：30 个覆盖全 9 类攻击的对抗样本 + 30 个极易误报的真实良性样本 → **TP=30, TN=30, FP=0, FN=0（Precision 100.0% · Recall 100.0% · F1 100.0%）**；
-- **自检满分**：`agent-xray check .` 扫描本仓库自身稳拿 **A 级 · 100/100**；
+- **仓库自检**使用 `agent-xray check . --config .agent-xray.json` 显式选择本仓库的策略。
 - **18 个热门开源仓库生态实测（3,004 文件，总耗时 3.57 秒）**：14/18 主流规范仓库干净拿 A 级（93–100 分），详见 [2026 生态安全基准报告](./docs/ECOSYSTEM_AUDIT_2026.md)。
 
 ---

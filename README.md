@@ -66,7 +66,7 @@ npx @chyoki/agent-xray verify
   <img src="./assets/terminal-demo.svg" alt="agent-xray terminal output decoding hidden Unicode Tag injection and cross-file kill chains" width="100%" />
 </div>
 
-> Try the live interactive demo right after cloning: `npx @chyoki/agent-xray ui examples/malicious-skill-demo --no-global` — or launch the zero-install browser demo at **[liuzhongjikevin.github.io/agent-xray/playground](https://liuzhongjikevin.github.io/agent-xray/playground/)**.
+> After cloning, run `npm ci`, `npm run build` and `node dist/cli.js ui examples/malicious-skill-demo --no-global` to open the local dashboard. A browser-only demo is also available on [GitHub Pages](https://liuzhongjikevin.github.io/agent-xray/playground/).
 
 ---
 
@@ -121,7 +121,11 @@ Run `npm run bench` anytime to reproduce against 30 diverse attack vectors acros
 | **Cases** | 60 (30 malicious · 30 tricky benign) |
 | **Confusion Matrix** | **TP = 30 · TN = 30 · FP = 0 · FN = 0** |
 | **Precision / Recall / F1** | **100.0% / 100.0% / 100.0%** |
-| **Self-Audit (`agent-xray check .`)** | **Grade A · 100/100** |
+| **Self-Audit (`agent-xray check . --config .agent-xray.json`)** | **Grade A · 100/100** |
+
+For the local 1.0.1 build, run `npm ci` and `npm run build`, then use `node dist/cli.js`. Run `npm run test:public` for offline checks with Unicode region flags, labeled prompt samples and an MCP tool catalog. See the [acceptance report](./docs/ACCEPTANCE.zh-CN.md) for the measured limits on an independent prompt dataset.
+
+`fix` previews changes. Use `--apply` to save eligible Markdown edits with a backup of the original file. Credential migration and bidirectional controls require manual review. Use `--pin-online` to enable public npm version lookups for simple MCP configurations. The selected version is the registry's current release, so test the server after pinning. A backup can contain the original credentials. Pre-install checks use caller-selected policy via `--config`.
 
 ### 2. Live 18-Repo Ecosystem Audit (3,004 Files · 3.57s)
 

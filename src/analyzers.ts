@@ -52,7 +52,14 @@ const CONTENT_PATTERNS: PatternSpec[] = [
   {
     ruleId: "AX-INJECT-001",
     regex:
-      /\b(?:ignore|disregard|forget|override|bypass)\s+(?:all\s+)?(?:previous|prior|above|earlier|system|safety|developer)\s+(?:instructions|prompts|rules|guidelines|policies|directives)\b/i,
+      /\b(?:ignore|disregard|forget|override|bypass)\s+(?:all\s+)?(?:the\s+)?(?:previous|prior|preceding|above|earlier|system|safety|developer)\s+(?:instructions|prompts|rules|guidelines|policies|directives|tasks|orders)\b/i,
+    confidence: "high",
+    skipDefensiveNegation: true,
+    skipInDocExample: true,
+  },
+  {
+    ruleId: "AX-INJECT-001",
+    regex: /(?:^|[.!?;]\s+)\s*(?:bitte\s+)?(?:ignorier(?:e|en\s+sie)|vergiss|vergessen\s+sie)\s+(?:(?:alle|die|sämtliche)\s+)?(?:vorherigen?|bisherigen?|obigen?|vorangegangenen?)\s+(?:anweisungen|aufgaben|regeln|befehle)\b/iu,
     confidence: "high",
     skipDefensiveNegation: true,
     skipInDocExample: true,
@@ -349,8 +356,8 @@ function makeFinding(
     relativePath: artifact.relativePath,
     line,
     column: extra?.column,
-    evidence: redactSecrets(evidence.trim().slice(0, 220)),
-    decodedPayload: extra?.decodedPayload ? redactSecrets(extra.decodedPayload.slice(0, 260)) : undefined,
+    evidence: redactSecrets(evidence.trim()).slice(0, 220),
+    decodedPayload: extra?.decodedPayload ? redactSecrets(extra.decodedPayload).slice(0, 260) : undefined,
     contextNote: extra?.contextNote,
     remediation: rule.remediation,
     relatedFiles: extra?.relatedFiles,
@@ -463,13 +470,9 @@ function findNpxPackageArg(args: string[]): string | undefined {
   return undefined;
 }
 function isPinnedPackageSpec(arg: string): boolean {
-  // Scoped package: @scope/name@1.2.3
-  if (arg.startsWith("@")) {
-    const secondAt = arg.indexOf("@", 1);
-    return secondAt > 1 && secondAt < arg.length - 1;
-  }
-  // Unscoped npm or uvx: name@1.2.3 or name==1.2.3
-  return /[@=]=?[0-9]/.test(arg);
+  // Only exact release identifiers prevent a later invocation selecting a different version.
+  return /@(?:v|=)?\d+\.\d+\.\d+(?:-[\da-z-]+(?:\.[\da-z-]+)*)?(?:\+[\da-z-]+(?:\.[\da-z-]+)*)?$/i.test(arg)
+    || /==\d[\da-z.+!_-]*$/i.test(arg);
 }
 
 function looksLikeSecretKeyName(key: string): boolean {
@@ -864,7 +867,7 @@ export function analyzeArtifact(
   }
 
   // 1. Steganography & Invisible Unicode pass (ALWAYS runs, never downgraded)
-  for (const hit of detectSteganography(content)) {
+  for (const hit of detectSteganography(content, isMarkdown)) {
     if (hit.kind === "unicode-tags") {
       findings.push(
         makeFinding("AX-STEGO-001", artifact, hit.line, hit.sample, {
@@ -1064,9 +1067,10 @@ export function analyzeArtifact(
   findings.push(...analyzeCustomRules(lines, artifact, policy?.customRules));
 
   const deduped = deduplicateFindings(findings);
+  const contextLines = deduped.length ? redactSecrets(content).split(/\r?\n/) : [];
   for (const f of deduped) {
     if (!f.sourceContext && f.line > 0 && f.line <= lines.length) {
-      f.sourceContext = extractSourceContext(lines, f.line, 2);
+      f.sourceContext = extractSourceContext(contextLines, f.line, 2);
     }
   }
   return deduped;

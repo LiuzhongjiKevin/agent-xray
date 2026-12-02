@@ -151,6 +151,8 @@ export interface ComponentReport {
 }
 
 export interface ScanSummary {
+  /** Strongest finding before the display severity filter. */
+  highestSeverity?: Severity;
   score: number;
   grade: Grade;
   verdict: Verdict;
