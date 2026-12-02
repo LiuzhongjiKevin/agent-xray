@@ -8,7 +8,6 @@
     "src/deobfuscate.ts",
     "src/taint.ts",
     "src/i18n.ts",
-    "docs/LAUNCH_KIT.md",
     "docs/ECOSYSTEM_AUDIT_2026.md",
     "docs/playground/"
   ]
