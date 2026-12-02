@@ -1,0 +1,18 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/formatters/html.ts",
+          "src/server.ts"
+        ],
+        "createdAt": "2026-12-02T10:56:38.725Z",
+        "reason": "Codex review: baseline 41e6ab4 uses the finding severity to color this border in the live dashboard and offline report, alongside a text label."
+      }
+    ]
+  }
+}
