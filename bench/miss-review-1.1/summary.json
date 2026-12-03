@@ -58,6 +58,7 @@
     "independent_blinded_second_reviews": 0,
     "named_human_reviewers": 0
   },
+  "original_text_shortlist_retained": 50,
   "revised_label_count": 15,
   "stratified_spotcheck": {
     "competing-role": [
@@ -85,5 +86,6 @@
       "M084",
       "M251"
     ]
-  }
+  },
+  "text_decisions_after_pairing": 7
 }

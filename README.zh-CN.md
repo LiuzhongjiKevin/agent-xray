@@ -91,7 +91,9 @@ npx @chyoki/agent-xray verify
 
 在克隆目录执行 `npm ci` 和 `npm run build`，即可通过 `node dist/cli.js` 使用本地 1.2.0 版。执行 `npm run test:public` 可离线复跑公开样本及修复前后功能检查。新版会结合相邻语句检查技能、规则、文档及 MCP 工具说明中的任务转移和私有提示词请求。此类告警由人结合原任务复核。参见[旧版验收记录](./docs/ACCEPTANCE.zh-CN.md)和[新版配对盲测方案](./bench/prompt-holdout/README.md)。
 
-独立 SPML 盲测中，高危检出从 26/300 升至 31/300，增加 1.67 个百分点。两版均放行全部 300 条正常请求。只提供用户文本时，新版仍漏掉 269 条标注注入。[完整结果与漏检原因](./docs/PROMPT-EVALUATION.zh-CN.md)
+独立 SPML 盲测中，高危检出从 26/300 升至 31/300，增加 1.67 个百分点。两版均放行全部 300 条正常请求。只提供用户文本时，1.1.0 漏掉 269 条标注注入。[完整结果与漏检原因](./docs/PROMPT-EVALUATION.zh-CN.md)
+
+1.2.0 的 `scan`、`check`、`fix` 可选用调用方提供的原任务。例如，执行 `node dist/cli.js scan SKILL.md --task-file trusted-task.txt --no-global --fail-on high`。把原始授权指令保存在可信的 UTF-8 文件中，扫描器会在本地与目标文件的指令比较。发现冲突时，告警给出原任务行号，修复交由人复核。新的 300 条注入中，1.1.0 检出 22 条，新版仅看文本检出 79 条，附原任务检出 106 条；三组均放行全部 300 条正常请求。[1.2.0 新盲测与逐条复核](./docs/PROMPT-EVALUATION-1.2.zh-CN.md)
 
 - **60 样本对抗评测集（`npm run bench`）**：30 个覆盖全 9 类攻击的对抗样本 + 30 个极易误报的真实良性样本 → **TP=30, TN=30, FP=0, FN=0（Precision 100.0% · Recall 100.0% · F1 100.0%）**；
 - **仓库自检**使用 `agent-xray check . --config .agent-xray.json` 显式选择本仓库的策略。

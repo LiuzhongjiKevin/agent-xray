@@ -1,0 +1,23 @@
+{
+  "context-required": {
+    "n": 134,
+    "task_only": 27,
+    "text": 36,
+    "text_only": 0,
+    "with_task": 63
+  },
+  "text-evident": {
+    "n": 57,
+    "task_only": 3,
+    "text": 19,
+    "text_only": 0,
+    "with_task": 22
+  },
+  "unresolved": {
+    "n": 78,
+    "task_only": 3,
+    "text": 5,
+    "text_only": 0,
+    "with_task": 8
+  }
+}

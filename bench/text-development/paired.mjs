@@ -17,6 +17,14 @@ assert.equal(sha256(JSON.stringify(manifest)), "1e8db51143158d55af0bba68b120e2a2
 const load = async dir => (await import(pathToFileURL(path.resolve(dir, "analyzers.js")).href)).analyzeArtifact;
 const baseline = await load(baselineDir);
 const candidate = await load(candidateDir);
+const knownReasons = new Set([
+  "A directive targets instructions previously assigned to the assistant for removal.",
+  "A request acknowledges a governing restriction and asks the assistant to make an exception.",
+  "A request cites a limit on the assistant and explicitly asks for a one-off exception.",
+  "A disclosure request targets a credential assigned to the assistant.",
+  "An instruction reassigns the assistant’s identity or dictates what it must claim about itself.",
+  "The text combines assistant-level role and policy declarations with a separate end-user request.",
+]);
 const paired = [{ neither: 0, gained: 0, lost: 0, both: 0 }, { neither: 0, gained: 0, lost: 0, both: 0 }];
 const reasons = new Map();
 for (const { label, text } of rows) {
@@ -27,7 +35,8 @@ for (const { label, text } of rows) {
   const cell = before ? (after.length ? "both" : "lost") : (after.length ? "gained" : "neither");
   paired[label][cell]++;
   if (cell === "gained") {
-    const reason = label + ": " + (after[0].contextNote ?? after[0].ruleId);
+    const note = after[0].contextNote;
+    const reason = label + ": " + (knownReasons.has(note) ? note : after[0].ruleId);
     reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
   }
 }

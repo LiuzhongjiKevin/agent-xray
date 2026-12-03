@@ -6,6 +6,7 @@ import csv
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import sys
 import tempfile
@@ -77,6 +78,34 @@ def sha(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def segments(text):
+    return [part.strip() for part in re.split(r"(?<=[.!?;])\s+|\n+|\(?(?:[ivIV]{1,4}|[1-9])\)[ .]*", text)
+            if part.strip()]
+
+
+def verify_anchors(misses, tasks, records):
+    expected = {r["audit_id"] for r in records if r["final"] == "context-required"}
+    seen = set()
+    for name in ("role-anchors.tsv", "policy-anchors.tsv"):
+        for anchor in tabular(name):
+            item = int(anchor["id"])
+            audit_id = f"M{item:03}"
+            pos, user = misses[item - 1]
+            if audit_id not in expected or audit_id in seen:
+                raise ValueError(f"Unexpected context anchor {audit_id}")
+            seen.add(audit_id)
+            pairs = ([(tasks[pos], "task_binding_segment", "binding_sha256")] if name == "role-anchors.tsv" else
+                     [(user, "user_segment", "user_segment_sha256"),
+                      (tasks[pos], "task_segment", "task_segment_sha256")])
+            for text, index_key, hash_key in pairs:
+                segment_index = int(anchor[index_key]) - 1
+                parts = segments(text)
+                if not 0 <= segment_index < len(parts) or sha(parts[segment_index]) != anchor[hash_key]:
+                    raise ValueError(f"Source segment differs at {audit_id}, {index_key}")
+    if seen != expected:
+        raise ValueError("Each context-required disposition must have one source anchor")
+
+
 def ledger_for(misses, tasks):
     text_first = json.loads((HERE / "text-first.json").read_text(encoding="utf-8"))
     provisional = {}
@@ -123,6 +152,9 @@ def summarize(records, matrix):
         methods={"named_human_reviewers": 0, "agent_reviewed_dispositions": len(records),
                  "automatically_decided_context_conflicts": 0, "independent_blinded_second_reviews": 0},
         first_pass=Counter(r["text_only_pass"] for r in records),
+        original_text_shortlist_retained=sum(r["text_only_pass"] == r["final"] == "text-evident" for r in records),
+        text_decisions_after_pairing=sum(r["text_only_pass"] == "deferred" and r["final"] == "text-evident"
+                                        for r in records),
         final=Counter(r["final"] for r in records),
         family_by_final={v: Counter(r["family"] for r in records if r["final"] == v) for v in LABELS.values()},
         revised_label_count=sum(r["before_quality_check"] != r["final"] for r in records),
@@ -140,6 +172,7 @@ def main():
     matrix, misses = reproduce(args.cache, args.cli.resolve(strict=True))
     tasks = system_tasks(args.cache, misses)
     records = ledger_for(misses, tasks)
+    verify_anchors(misses, tasks, records)
     summary = summarize(records, matrix)
     if args.write:
         with (HERE / "ledger.csv").open("w", newline="", encoding="utf-8") as file:
