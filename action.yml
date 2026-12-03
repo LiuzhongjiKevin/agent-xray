@@ -1,5 +1,5 @@
 name: "agent-xray Security Audit"
-description: "X-ray AI Agent skills, MCP servers, hooks, and rules for prompt injection, hidden Unicode payloads, credential exfiltration, and supply-chain risks."
+description: "Audit AI Agent skills, MCP servers, hooks & rules for prompt injection, hidden Unicode & exfiltration."
 author: "LiuzhongjiKevin"
 branding:
   icon: "shield"
