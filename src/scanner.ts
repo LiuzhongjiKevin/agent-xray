@@ -21,7 +21,7 @@ import {
   type Verdict,
 } from "./types.js";
 
-export const TOOL_VERSION = "1.0.1";
+export const TOOL_VERSION = "1.1.0";
 
 function emptySeverityCounts(): Record<Severity, number> {
   return { critical: 0, high: 0, medium: 0, low: 0, info: 0 };

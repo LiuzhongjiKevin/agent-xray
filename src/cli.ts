@@ -98,7 +98,7 @@ function printHelp(locale: Locale): void {
   agent-xray lock [路径...] [--out <文件>]        生成 SHA-256 基线锁，防止上游静默投毒（Rug Pull）
   agent-xray verify [--lock <文件>]               对比基线锁校验文件与 MCP/Hook 结构篡改
   agent-xray badge [路径] [--out <文件>]          生成 SVG / Shields.io 安全信任徽章
-  agent-xray rules                                查看全部 45 条内置规则（OWASP Agentic Top 10）
+  agent-xray rules                                查看全部 ${getAllRules().length} 条内置规则（OWASP Agentic Top 10）
 
 常用选项
   -l, --lang <zh|en>                     界面与报告语言（默认自动检测系统语言）
@@ -141,7 +141,7 @@ USAGE
   agent-xray lock [paths...] [--out <file>]          Create SHA-256 baseline lockfile
   agent-xray verify [--lock <file>]                  Verify current setup against baseline lockfile
   agent-xray badge [path] [--out <file>]             Generate SVG / Shields.io Trust Badge
-  agent-xray rules                                   List all 45 built-in OWASP Agentic rules
+  agent-xray rules                                   List all ${getAllRules().length} built-in OWASP Agentic rules
 
 OPTIONS
   -l, --lang <en|zh>                     Output language: en or zh (auto-detected by default)

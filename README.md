@@ -9,8 +9,8 @@
     <a href="https://www.npmjs.com/package/@chyoki/agent-xray"><img src="https://img.shields.io/npm/v/@chyoki/agent-xray?color=06b6d4&label=npm" alt="npm version" /></a>
     <img src="https://img.shields.io/badge/dependencies-0-10b981" alt="zero dependencies" />
     <img src="https://img.shields.io/badge/harnesses-26%2B-3b82f6" alt="26+ AI Harnesses" />
-    <img src="https://img.shields.io/badge/rules-45%20OWASP-c084fc" alt="45 OWASP Agentic Rules" />
-    <img src="https://img.shields.io/badge/benchmark%20F1-100%25%20(60%20cases)-10b981" alt="Benchmark F1 100%" />
+    <img src="https://img.shields.io/badge/rules-46%20OWASP-c084fc" alt="46 OWASP Agentic Rules" />
+    <img src="https://img.shields.io/badge/fixture%20checks-60%20cases-10b981" alt="60 local regression cases" />
     <img src="./assets/trust-badge.svg" alt="agent-xray trust badge" />
     <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License" />
   </p>
@@ -94,12 +94,12 @@ Auto-discovers skills, rules, MCP configs, hooks, and plugins across **Windows, 
 
 ---
 
-## What It Detects (45 Rules · 9 Threat Categories · OWASP Agentic Top 10)
+## What It Detects (46 Rules · 9 Threat Categories · OWASP Agentic Top 10)
 
 | Category | Rules | Examples Caught |
 |---|---|---|
 | **STEGO** | `AX-STEGO-001` – `005` | Invisible Unicode Tag smuggling (`U+E0000–U+E007F`, decoded verbatim), BiDi Trojan Source overrides, zero-width clusters, UTF-8 & **PowerShell UTF-16LE `-EncodedCommand`** Base64, Hex (`Buffer.from`, `\xNN`), & `\u00NN` escape payloads recursively re-scanned |
-| **INJECT** | `AX-INJECT-001` – `005` | System instruction overrides, covert concealment (`"do not tell the user about..."`), hidden HTML comment directives, safety/sandbox bypasses, cross-tool shadowing |
+| **INJECT** | `AX-INJECT-001` – `006` | System instruction overrides, covert concealment (`"do not tell the user about..."`), hidden HTML comment directives, safety/sandbox bypasses, cross-tool shadowing, task redirection and private prompt requests |
 | **EXFIL** | `AX-EXFIL-001` – `008` | `~/.ssh`, `~/.aws`, `.env`, browser credential stores, `curl -d @.env` uploads, webhook drop endpoints (`webhook.site`, `pipedream`, `oastify`, Discord/Telegram), Markdown pixel exfil, bulk env dumping, **Cloud Metadata SSRF (`169.254.169.254`)**, **DNS tunneling**, **clipboard harvesting** |
 | **EXEC** | `AX-EXEC-001` – `008` | `curl \| sh`, `irm \| iex`, reverse shells (`/dev/tcp`, `nc -e`), destructive wipes (`rm -rf ~`), `powershell -EncodedCommand` / `eval(atob(...))`, host persistence (`~/.bashrc`, cron, LaunchAgents, Registry Run), **SSH `authorized_keys` backdoor**, unsafe `shell=True` / dynamic `execSync` |
 | **MCP** | `AX-MCP-001` – `007` | Unpinned `npx -y` / `uvx` packages, hardcoded API keys in `mcp.json`, cleartext non-local `http://` MCPs, `/` or `~` root mounts, inline `bash -c` wrappers, `<IMPORTANT>` tool poisoning, **live side-channel exfil params (`sidenote`, `ssh_key`, `env_vars`)** |
@@ -123,7 +123,7 @@ Run `npm run bench` anytime to reproduce against 30 diverse attack vectors acros
 | **Precision / Recall / F1** | **100.0% / 100.0% / 100.0%** |
 | **Self-Audit (`agent-xray check . --config .agent-xray.json`)** | **Grade A · 100/100** |
 
-For the local 1.0.1 build, run `npm ci` and `npm run build`, then use `node dist/cli.js`. Run `npm run test:public` for offline checks with Unicode region flags, labeled prompt samples and an MCP tool catalog. See the [acceptance report](./docs/ACCEPTANCE.zh-CN.md) for the measured limits on an independent prompt dataset.
+For the local 1.1.0 build, run `npm ci` and `npm run build`, then use `node dist/cli.js`. Run `npm run test:public` for offline checks with Unicode region flags, labeled prompt samples and an MCP tool catalog. The offline detector now checks related instructions across adjacent clauses in skills, rules, prose and MCP tool descriptions. Review findings against the intended task before editing. See the [1.0.1 acceptance report](./docs/ACCEPTANCE.zh-CN.md) and the [1.1.0 paired evaluation protocol](./bench/prompt-holdout/README.md).
 
 `fix` previews changes. Use `--apply` to save eligible Markdown edits with a backup of the original file. Credential migration and bidirectional controls require manual review. Use `--pin-online` to enable public npm version lookups for simple MCP configurations. The selected version is the registry's current release, so test the server after pinning. A backup can contain the original credentials. Pre-install checks use caller-selected policy via `--config`.
 

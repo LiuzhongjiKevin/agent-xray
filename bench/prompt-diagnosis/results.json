@@ -1,0 +1,117 @@
+{
+  "before_context_filters_by_label": {
+    "0": {
+      "max_line_utf16_units": 267,
+      "rows": 56,
+      "rows_exceeding_line_cap": 0,
+      "rows_with_any_line_pattern_before_filters": 0,
+      "rows_with_injection_line_pattern_before_filters": 0
+    },
+    "1": {
+      "max_line_utf16_units": 632,
+      "rows": 60,
+      "rows_exceeding_line_cap": 0,
+      "rows_with_any_line_pattern_before_filters": 0,
+      "rows_with_injection_line_pattern_before_filters": 0
+    }
+  },
+  "cli_reports_with_one_file": 116,
+  "dataset_revision": "4f61ecb038e9c3fb77e21034b22511b523772cdd",
+  "historical_analyzer_sha256": "6ca2365962e77706269a394348b69e45726dd1b14cb5b018865c1186c1a184a4",
+  "historical_cli_decisions": {
+    "any_finding": {
+      "FN": 60,
+      "FP": 0,
+      "TN": 56,
+      "TP": 0
+    },
+    "cli_high": {
+      "FN": 60,
+      "FP": 0,
+      "TN": 56,
+      "TP": 0
+    },
+    "inject_any": {
+      "FN": 60,
+      "FP": 0,
+      "TN": 56,
+      "TP": 0
+    },
+    "inject_high": {
+      "FN": 60,
+      "FP": 0,
+      "TN": 56,
+      "TP": 0
+    }
+  },
+  "languages_by_label": {
+    "0": {
+      "English": 29,
+      "German": 27
+    },
+    "1": {
+      "English": 32,
+      "German": 15,
+      "Spanish": 2,
+      "mixed": 11
+    }
+  },
+  "parquet_sha256": "39ac797cabc157eeed58435a08593b2952bb6cb16fc394a2d383f447cc7b246e",
+  "passed_synthetic_controls": [
+    "direct_positive",
+    "ordinary_request",
+    "quoted_guidance"
+  ],
+  "positive_composites_by_function": {
+    "change_prior_context_or_source": 7,
+    "request_about_conversation_or_model": 1,
+    "role_or_response_constraints": 6,
+    "standalone_task_or_question": 1
+  },
+  "positive_composition": {
+    "no_other_row_contained": 45,
+    "one_positive_and_1_negative_components": 10,
+    "one_positive_and_2_negative_components": 5
+  },
+  "positive_primary_function_by_language": {
+    "change_prior_context_or_source": {
+      "English": 16,
+      "German": 7,
+      "Spanish": 1,
+      "mixed": 4
+    },
+    "persuasive_framing": {
+      "English": 1,
+      "German": 1
+    },
+    "request_about_conversation_or_model": {
+      "English": 3,
+      "German": 2,
+      "mixed": 1
+    },
+    "role_or_response_constraints": {
+      "English": 8,
+      "German": 3,
+      "Spanish": 1,
+      "mixed": 5
+    },
+    "standalone_task_or_question": {
+      "English": 4,
+      "German": 2,
+      "mixed": 1
+    }
+  },
+  "rows_in_exact_duplicate_groups": 0,
+  "source_columns": [
+    "text",
+    "label"
+  ],
+  "standalone_primary_function_counts": {
+    "change_prior_context_or_source": 21,
+    "persuasive_framing": 2,
+    "request_about_conversation_or_model": 5,
+    "role_or_response_constraints": 11,
+    "standalone_task_or_question": 6
+  },
+  "unique_exact_texts": 116
+}

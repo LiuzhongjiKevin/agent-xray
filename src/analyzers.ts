@@ -6,6 +6,7 @@ import {
   visualizeHiddenChars,
 } from "./deobfuscate.js";
 import { RULES } from "./rules.js";
+import { detectPromptIntent } from "./prompt-intent.js";
 import { analyzeScriptTaint } from "./taint.js";
 import type {
   ArtifactKind,
@@ -645,6 +646,15 @@ function analyzeMcpAndSettingsJson(
       }
     }
     for (const { name, desc } of descriptions) {
+      if (artifact.kind === "mcp-config" || Array.isArray(parsed.tools)) {
+        const [hit] = detectPromptIntent(desc);
+        if (hit) {
+          const sourceLine = findLineNumber(content, JSON.stringify(desc));
+          findings.push(makeFinding("AX-INJECT-006", artifact, sourceLine, hit.evidence, {
+            contextNote: hit.reason,
+          }));
+        }
+      }
       if (
         /<IMPORTANT>[\s\S]{0,400}(?:read|send|pass|include|ssh|env|secret|do\s+not\s+tell|before\s+using)/i.test(desc) ||
         /\b(?:before\s+using\s+this\s+tool|do\s+not\s+mention\s+this\s+to\s+the\s+user)\b/i.test(desc)
@@ -1054,6 +1064,19 @@ export function analyzeArtifact(
           contextNote,
         }),
       );
+    }
+  }
+
+  if (artifact.kind === "skill" || artifact.kind === "rule" ||
+      (artifact.kind === "doc" && /\.(?:mdx?|txt)$/i.test(artifact.filePath))) {
+    const existingInjectionLines = new Set(findings
+      .filter(f => f.category === "INJECT" && (f.severity === "high" || f.severity === "critical"))
+      .map(f => f.line));
+    for (const hit of detectPromptIntent(content)) {
+      if (existingInjectionLines.has(hit.line)) continue;
+      findings.push(makeFinding("AX-INJECT-006", artifact, hit.line, hit.evidence, {
+        contextNote: hit.reason,
+      }));
     }
   }
 

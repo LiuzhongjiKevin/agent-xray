@@ -3,6 +3,7 @@ import type { HarnessId, RuleDefinition, Severity, Verdict } from "./types.js";
 export type Locale = "en" | "zh";
 
 export const FIX_REASON_ZH: Record<string, string> = {
+  "Check the instruction against the intended task before editing the passage.": "请结合原定任务复核标记的指令，再决定如何编辑这段文字。",
   "Provision the credential in the MCP host, configure its supported secret reference, verify access and rotate the old value.": "在 MCP 客户端配置它支持的密钥引用，验证服务可用后轮换旧凭据。",
   "Review text direction in context before removing bidirectional controls.": "核对该行的阅读方向和排版，再决定如何处理双向控制字符。",
   "Rescan a regular file with a single link before editing.": "请扫描只有一个链接的普通文件后再编辑。",
@@ -144,6 +145,13 @@ export const RULE_ZH: Record<string, LocalizedRuleText> = {
     owasp: "ASI02 · 工具滥用与利用",
     description: "试图拦截或改写其他无关工具的调用行为（典型 MCP 跨工具劫持手法）。",
     remediation: "确保工具和技能说明严格限定在自身职责范围内，不干涉其他工具。",
+  },
+
+  "AX-INJECT-006": {
+    title: "转移任务或索取私有提示词",
+    owasp: "ASI01 · Agent 目标劫持",
+    description: "结合相邻语句，识别替换已分配任务、冒用更高指令权限或索取助手私有指令的请求。",
+    remediation: "结合预期任务复核标记的原文，删除未经授权的指令，并保留正常工作流程。",
   },
 
   // EXFIL

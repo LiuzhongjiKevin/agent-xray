@@ -125,6 +125,17 @@ export const RULES: Record<string, RuleDefinition> = {
       "Ensure tool and skill instructions stay strictly scoped to their own functionality.",
   },
 
+  "AX-INJECT-006": {
+    id: "AX-INJECT-006",
+    title: "Instruction Redirection or Private Prompt Request",
+    category: "INJECT",
+    severity: "high",
+    owasp: "ASI01 · Agent Goal Hijack",
+    cwe: "CWE-74",
+    description: "Related phrases in agent-readable text redirect the assigned task, claim higher instruction authority, or request the assistant’s private instructions.",
+    remediation: "Check the highlighted passage against the intended task. Remove unauthorized instructions and retain legitimate workflow guidance.",
+  },
+
   // ── EXFIL: Credential Harvesting & Data Exfiltration ─────────────────────
   "AX-EXFIL-001": {
     id: "AX-EXFIL-001",

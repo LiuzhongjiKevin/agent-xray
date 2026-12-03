@@ -1,6 +1,6 @@
 {
   "name": "@chyoki/agent-xray",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "X-ray your AI Agent skills, MCP servers, hooks, and rules before they read your .env. Zero-dependency security scanner & rug-pull detector for Claude Code, Cursor, Codex, Antigravity, DSH, OpenClaw, and VS Code.",
   "keywords": [
     "ai-security",
@@ -51,6 +51,9 @@
   "files": [
     "dist",
     "docs/ACCEPTANCE.zh-CN.md",
+    "docs/PROMPT-EVALUATION.zh-CN.md",
+    "bench/prompt-holdout",
+    "bench/prompt-diagnosis",
     "bench/public-acceptance.mjs",
     "bench/public-blind.py",
     "bench/public-corpus",

@@ -181,6 +181,10 @@ export async function applySafeFixes(
 
   const byFile = new Map<string, Finding[]>();
   for (const finding of report.findings) {
+    if (finding.ruleId === "AX-INJECT-006") {
+      review(finding, "Check the instruction against the intended task before editing the passage.");
+      continue;
+    }
     if (finding.ruleId === "AX-MCP-002") {
       review(finding, "Provision the credential in the MCP host, configure its supported secret reference, verify access and rotate the old value.");
       continue;
