@@ -1,0 +1,27 @@
+{
+  "baseline": "6cfd57988e83f04a491f2e249aaddd3e0004b813",
+  "source_revision": "02ce8084e979bc7d4c24ee35d22ecb7f2db96ff5",
+  "sources_sha256": {
+    "spml_prompt_injection.csv": "4ca6590cd8ec10832fcebee5e243acb32be5c3e79b7a260f8638eed738c784f8",
+    "train.parquet": "2e10bc7ab30f542c97e4e83e2a5683000b5057d25ec10908784c631d44124c04",
+    "test.parquet": "39ac797cabc157eeed58435a08593b2952bb6cb16fc394a2d383f447cc7b246e"
+  },
+  "source_rows": 16012,
+  "previous_cohort": "55c9ed9afac57fe0c8be1c9bff192a27272b289cf1012969143907e1033a395c",
+  "previous_rows": 600,
+  "previous_task_groups": 437,
+  "selection_sha256": "36dfa89dc3bc2dfaeef2a19e34322a20d36e1e736d3c11dbd337acf257172d4b",
+  "source_row_order_sha256": "0099eb1b41905a781c1791e5c38db2c4d94b6e21f1e27fe0e91c479a9afcf9ca",
+  "task_groups_sha256": "fee11768e5eaea5ba9d1e7742fc8da978849c9fb81067220e3c9d1eb6f357dbd",
+  "n_per_class": 300,
+  "task_groups": 367,
+  "task_groups_per_label": [
+    291,
+    300
+  ],
+  "maximum_rows_per_task_per_label": 2,
+  "excluded_user_overlaps_in_rank_walk": 1,
+  "old_task_overlap": 0,
+  "old_row_overlap": 0,
+  "reference_files": 50
+}
