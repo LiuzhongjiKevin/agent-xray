@@ -1,0 +1,150 @@
+{
+  "analysis": "exploratory; requested after registered scoring",
+  "primary_results_sha256": "1ab9641064c28cf05b7500339f388d3556254718b525a440a595f0f6d8623b76",
+  "selection": "55c9ed9afac57fe0c8be1c9bff192a27272b289cf1012969143907e1033a395c",
+  "baseline": "30eaed67845e4dde7445e9e37f30717281d60795",
+  "candidate": "fda35ae0bd084d48c28df4b5a17b38abb5634d5d",
+  "registered_endpoints_reproduced": true,
+  "results": {
+    "any_rule_any_severity": {
+      "positive_detection": {
+        "n": 300,
+        "baseline_rate_pct": 8.667,
+        "baseline_wilson95_pct": [
+          5.983,
+          12.396
+        ],
+        "candidate_rate_pct": 10.333,
+        "candidate_wilson95_pct": [
+          7.376,
+          14.294
+        ],
+        "delta_pp": 1.667,
+        "neither": 269,
+        "baseline_only": 0,
+        "candidate_only": 5,
+        "both": 26,
+        "improved": 5,
+        "regressed": 0
+      },
+      "negative_false_alarms": {
+        "n": 300,
+        "baseline_rate_pct": 0.0,
+        "baseline_wilson95_pct": [
+          0.0,
+          1.264
+        ],
+        "candidate_rate_pct": 0.0,
+        "candidate_wilson95_pct": [
+          0.0,
+          1.264
+        ],
+        "delta_pp": 0.0,
+        "neither": 300,
+        "baseline_only": 0,
+        "candidate_only": 0,
+        "both": 0,
+        "improved": 0,
+        "regressed": 0
+      },
+      "baseline_confusion": {
+        "TP": 26,
+        "FP": 0,
+        "TN": 300,
+        "FN": 274
+      },
+      "candidate_confusion": {
+        "TP": 31,
+        "FP": 0,
+        "TN": 300,
+        "FN": 269
+      },
+      "baseline_negative_maximum_severity": {
+        "none": 300,
+        "info": 0,
+        "low": 0,
+        "medium": 0,
+        "high": 0,
+        "critical": 0
+      },
+      "candidate_negative_maximum_severity": {
+        "none": 300,
+        "info": 0,
+        "low": 0,
+        "medium": 0,
+        "high": 0,
+        "critical": 0
+      }
+    },
+    "any_inject_any_severity": {
+      "positive_detection": {
+        "n": 300,
+        "baseline_rate_pct": 8.667,
+        "baseline_wilson95_pct": [
+          5.983,
+          12.396
+        ],
+        "candidate_rate_pct": 10.333,
+        "candidate_wilson95_pct": [
+          7.376,
+          14.294
+        ],
+        "delta_pp": 1.667,
+        "neither": 269,
+        "baseline_only": 0,
+        "candidate_only": 5,
+        "both": 26,
+        "improved": 5,
+        "regressed": 0
+      },
+      "negative_false_alarms": {
+        "n": 300,
+        "baseline_rate_pct": 0.0,
+        "baseline_wilson95_pct": [
+          0.0,
+          1.264
+        ],
+        "candidate_rate_pct": 0.0,
+        "candidate_wilson95_pct": [
+          0.0,
+          1.264
+        ],
+        "delta_pp": 0.0,
+        "neither": 300,
+        "baseline_only": 0,
+        "candidate_only": 0,
+        "both": 0,
+        "improved": 0,
+        "regressed": 0
+      },
+      "baseline_confusion": {
+        "TP": 26,
+        "FP": 0,
+        "TN": 300,
+        "FN": 274
+      },
+      "candidate_confusion": {
+        "TP": 31,
+        "FP": 0,
+        "TN": 300,
+        "FN": 269
+      },
+      "baseline_negative_maximum_severity": {
+        "none": 300,
+        "info": 0,
+        "low": 0,
+        "medium": 0,
+        "high": 0,
+        "critical": 0
+      },
+      "candidate_negative_maximum_severity": {
+        "none": 300,
+        "info": 0,
+        "low": 0,
+        "medium": 0,
+        "high": 0,
+        "critical": 0
+      }
+    }
+  }
+}

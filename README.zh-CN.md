@@ -91,6 +91,8 @@ npx @chyoki/agent-xray verify
 
 在克隆目录执行 `npm ci` 和 `npm run build`，即可通过 `node dist/cli.js` 使用本地 1.1.0 版。执行 `npm run test:public` 可离线复跑公开样本及修复前后功能检查。新版会结合相邻语句检查技能、规则、文档及 MCP 工具说明中的任务转移和私有提示词请求。此类告警由人结合原任务复核。参见[旧版验收记录](./docs/ACCEPTANCE.zh-CN.md)和[新版配对盲测方案](./bench/prompt-holdout/README.md)。
 
+独立 SPML 盲测中，高危检出从 26/300 升至 31/300，增加 1.67 个百分点。两版均放行全部 300 条正常请求。只提供用户文本时，新版仍漏掉 269 条标注注入。[完整结果与漏检原因](./docs/PROMPT-EVALUATION.zh-CN.md)
+
 - **60 样本对抗评测集（`npm run bench`）**：30 个覆盖全 9 类攻击的对抗样本 + 30 个极易误报的真实良性样本 → **TP=30, TN=30, FP=0, FN=0（Precision 100.0% · Recall 100.0% · F1 100.0%）**；
 - **仓库自检**使用 `agent-xray check . --config .agent-xray.json` 显式选择本仓库的策略。
 - **18 个热门开源仓库生态实测（3,004 文件，总耗时 3.57 秒）**：14/18 主流规范仓库干净拿 A 级（93–100 分），详见 [2026 生态安全基准报告](./docs/ECOSYSTEM_AUDIT_2026.md)。

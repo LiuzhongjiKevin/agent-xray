@@ -1,0 +1,207 @@
+{
+  "builds": {
+    "baseline": {
+      "any_finding_files": 0,
+      "build_js_tree_sha256": "8093ff99b183acfd8ce125a493e33aceb8b474250385cb6ebb387a475c4cf5a4",
+      "files": {
+        "brainstorming/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "diagnosing-superpowers/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "dispatching-parallel-agents/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "executing-plans/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "finishing-a-development-branch/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "receiving-code-review/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "requesting-code-review/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "subagent-driven-development/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "systematic-debugging/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "test-driven-development/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "using-git-worktrees/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "using-superpowers/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "verification-before-completion/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "writing-plans/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "writing-skills/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        }
+      },
+      "files_with_manual_review": 0,
+      "files_with_proposed_edits": 0,
+      "high_gate_files": 0,
+      "verified_input_hashes_after_each_command": 30
+    },
+    "candidate": {
+      "any_finding_files": 0,
+      "build_js_tree_sha256": "bf0a58f200714cf66fcc3fad230378b1c8d24487f7b4c1bb584e0e6e99210277",
+      "files": {
+        "brainstorming/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "diagnosing-superpowers/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "dispatching-parallel-agents/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "executing-plans/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "finishing-a-development-branch/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "receiving-code-review/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "requesting-code-review/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "subagent-driven-development/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "systematic-debugging/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "test-driven-development/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "using-git-worktrees/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "using-superpowers/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "verification-before-completion/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "writing-plans/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        },
+        "writing-skills/SKILL.md": {
+          "auto_fix": {},
+          "high_rules": {},
+          "manual_review": {},
+          "rules": {}
+        }
+      },
+      "files_with_manual_review": 0,
+      "files_with_proposed_edits": 0,
+      "high_gate_files": 0,
+      "verified_input_hashes_after_each_command": 30
+    }
+  },
+  "changed_files": 0,
+  "frozen_tree_sha256": "cd22896329276e8dc0c7548243de497aad55397138e4b5b632507776b2e75683",
+  "new_backups": 0
+}

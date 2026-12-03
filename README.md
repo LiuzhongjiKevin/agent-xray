@@ -125,6 +125,8 @@ Run `npm run bench` anytime to reproduce against 30 diverse attack vectors acros
 
 For the local 1.1.0 build, run `npm ci` and `npm run build`, then use `node dist/cli.js`. Run `npm run test:public` for offline checks with Unicode region flags, labeled prompt samples and an MCP tool catalog. The offline detector now checks related instructions across adjacent clauses in skills, rules, prose and MCP tool descriptions. Review findings against the intended task before editing. See the [1.0.1 acceptance report](./docs/ACCEPTANCE.zh-CN.md) and the [1.1.0 paired evaluation protocol](./bench/prompt-holdout/README.md).
 
+On a separate, preregistered SPML holdout, the high-severity gate caught 31/300 labeled injections in 1.1.0 and 26/300 in 1.0.1, a gain of 1.67 percentage points. Both versions passed all 300 benign prompts. The new version missed 269 labeled injections when given user text alone. [Paired evaluation report (Chinese)](./docs/PROMPT-EVALUATION.zh-CN.md)
+
 `fix` previews changes. Use `--apply` to save eligible Markdown edits with a backup of the original file. Credential migration and bidirectional controls require manual review. Use `--pin-online` to enable public npm version lookups for simple MCP configurations. The selected version is the registry's current release, so test the server after pinning. A backup can contain the original credentials. Pre-install checks use caller-selected policy via `--config`.
 
 ### 2. Live 18-Repo Ecosystem Audit (3,004 Files · 3.57s)

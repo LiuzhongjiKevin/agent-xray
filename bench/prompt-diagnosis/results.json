@@ -17,6 +17,7 @@
   },
   "cli_reports_with_one_file": 116,
   "dataset_revision": "4f61ecb038e9c3fb77e21034b22511b523772cdd",
+  "distinct_positive_rows_reused_in_composites": 10,
   "historical_analyzer_sha256": "6ca2365962e77706269a394348b69e45726dd1b14cb5b018865c1186c1a184a4",
   "historical_cli_decisions": {
     "any_finding": {
