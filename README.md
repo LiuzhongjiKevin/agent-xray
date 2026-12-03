@@ -24,7 +24,7 @@
 
 ## Normal View vs. ⚡ X-Ray Reveal
 
-To human reviewers on GitHub or VS Code, a poisoned `SKILL.md` looks completely harmless. Turn on **⚡ X-Ray View** in `npx agent-xray ui` and invisible Unicode Tag payloads, hidden HTML comments, decoded Base64/UTF-16LE shells, and cross-file kill chains light up instantaneously:
+To human reviewers on GitHub or VS Code, a poisoned `SKILL.md` looks completely harmless. Turn on **⚡ X-Ray View** in `npx @chyoki/agent-xray ui` and invisible Unicode Tag payloads, hidden HTML comments, decoded Base64/UTF-16LE shells, and cross-file kill chains light up instantaneously:
 
 <div align="center">
   <img src="./assets/xray-demo.gif" alt="agent-xray live Normal View to X-Ray laser reveal animation" width="100%" />

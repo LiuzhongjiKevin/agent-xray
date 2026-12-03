@@ -2,6 +2,22 @@
 
 All notable changes to `agent-xray` will be documented in this file.
 
+## [1.2.0] - 2026-12-03
+
+### Added
+- **Task-Aware Constraint Comparison (`--task-file`, `AX-INJECT-007`)**: `scan`, `check`, and `fix` now accept a caller-supplied trusted UTF-8 task file to detect role/identity hijacks, prohibited action requests, waived mandatory steps, and language/tone overrides with exact task line citations.
+- **Assigned-Authority & Exception-Seeking Prompt Control Detection**: Strengthened offline text-only detection for instruction resets, permission-boundary exception requests, assistant-credential disclosure attempts, and mixed speaker-policy payloads.
+- **Preregistered Paired Holdout Benchmark (v2)**: On 300 fresh task-disjoint SPML injections + 300 benign prompts, text-only detection rose from **7.33% → 26.33%** (+19.00 pp), task-aware detection reached **35.33%** (+28.00 pp), with **0/300 false positives** across all settings and **0 alerts** on 15 real Superpowers skills.
+
+### Changed
+- **Slimmed npm Package**: Kept reproducible benchmark corpora and evaluation ledgers in the GitHub repository (`bench/` & `docs/`) while trimming the published npm package tarball down to runtime `dist/`, docs, and license (~50% smaller download for `npx` users).
+
+## [1.1.0] - 2026-12-02
+
+### Added
+- **Multi-Clause Instruction Redirection Rule (`AX-INJECT-006`)**: Evaluates adjacent clauses in skills, rules, prose, and MCP tool descriptions to catch task redirection, authority spoofing, and private prompt extraction while preserving benign examples and defensive docs.
+- **Paired SPML Holdout Evaluation**: Increased independent holdout recall from 26/300 (8.67%) to 31/300 (10.33%) with 0/300 false positives and 0 alerts on 15 Superpowers skill files.
+
 ## [1.0.1] - 2026-12-02
 
 - Preserve Unicode subdivision flags and balanced Hebrew/Arabic directional isolates in prose. Unmatched directional controls remain available for review.

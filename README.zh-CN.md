@@ -24,7 +24,7 @@
 
 ## 正常人类视角 vs. ⚡ X 光透视
 
-在 GitHub 和编辑器里，一份被投毒的 `SKILL.md` 肉眼看起来完全无害。打开 `npx agent-xray ui` 开启 **⚡ X 光透视**，隐形 Unicode Tag 注入、隐藏 HTML 注释、Base64 / PowerShell UTF-16LE 命令与跨文件攻击链瞬间现形：
+在 GitHub 和编辑器里，一份被投毒的 `SKILL.md` 肉眼看起来完全无害。打开 `npx @chyoki/agent-xray ui` 开启 **⚡ X 光透视**，隐形 Unicode Tag 注入、隐藏 HTML 注释、Base64 / PowerShell UTF-16LE 命令与跨文件攻击链瞬间现形：
 
 <div align="center">
   <img src="./assets/xray-demo.gif" alt="agent-xray 正常视角到 X 光激光透视动态演示" width="100%" />
