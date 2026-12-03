@@ -7,6 +7,7 @@ import {
 } from "./deobfuscate.js";
 import { RULES } from "./rules.js";
 import { detectPromptIntent } from "./prompt-intent.js";
+import { detectTaskConflict, type TaskConstraints } from "./task-constraints.js";
 import { analyzeScriptTaint } from "./taint.js";
 import type {
   ArtifactKind,
@@ -857,6 +858,7 @@ export function analyzeArtifact(
   artifact: DiscoveredArtifact,
   content: string,
   policy?: UserPolicyConfig,
+  task?: TaskConstraints,
 ): Finding[] {
   const findings: Finding[] = [];
   const lines = content.split(/\r?\n/);
@@ -1077,6 +1079,15 @@ export function analyzeArtifact(
       findings.push(makeFinding("AX-INJECT-006", artifact, hit.line, hit.evidence, {
         contextNote: hit.reason,
       }));
+      existingInjectionLines.add(hit.line);
+    }
+    if (task) {
+      for (const hit of detectTaskConflict(content, task)) {
+        if (existingInjectionLines.has(hit.line)) continue;
+        findings.push(makeFinding("AX-INJECT-007", artifact, hit.line, hit.evidence, {
+          contextNote: hit.reason,
+        }));
+      }
     }
   }
 

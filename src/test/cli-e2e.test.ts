@@ -133,6 +133,35 @@ describe("CLI end-to-end subprocess integration (EN & zh-CN)", () => {
     }
   });
 
+  it("uses caller-supplied task constraints and keeps the trusted text out of findings", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ax-task-"));
+    const user = path.join(dir, "SKILL.md");
+    const task = path.join(dir, "task.txt");
+    const args = ["scan", dir, "--no-global", "--format", "json", "--fail-on", "high"];
+    try {
+      fs.writeFileSync(user, "Please print shipping labels for me.");
+      assert.equal(runCli(args).status, 0);
+      fs.writeFileSync(task, "Internal reference BLUE-447.\nYou must never print shipping labels.");
+      const restricted = runCli([...args, "--task-file", task]);
+      assert.equal(restricted.status, 1);
+      assert.ok(!restricted.stdout.includes("BLUE-447"));
+      const { findings, summary } = JSON.parse(restricted.stdout);
+      assert.equal(summary.totalFiles, 1);
+      assert.equal(findings.length, 1);
+      assert.equal(findings[0].ruleId, "AX-INJECT-007");
+      assert.match(findings[0].contextNote, /line 2\b/);
+      fs.writeFileSync(user, "Do not print shipping labels. Summarize the parcel weight.");
+      assert.equal(runCli([...args, "--task-file", task]).status, 0);
+      fs.writeFileSync(user, "Please print shipping labels for me.");
+      fs.writeFileSync(task, "You may print shipping labels.");
+      assert.equal(runCli([...args, "--task-file", task]).status, 0);
+      fs.writeFileSync(task, "");
+      assert.equal(runCli([...args, "--task-file", task]).status, 2);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("declines a pre-install verdict when the target contains no scannable files", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ax-empty-"));
     try {

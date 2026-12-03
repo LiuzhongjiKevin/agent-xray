@@ -60,6 +60,7 @@ interface ParsedCli {
   lockFile?: string;
   outFile?: string;
   configPath?: string;
+  taskFile?: string;
   rulesFile?: string;
   fromConfig?: string;
   mcpCmd?: string;
@@ -108,6 +109,7 @@ function printHelp(locale: Locale): void {
   --out <文件>                           将报告 / 锁文件 / 徽章写入指定文件
   --harness <列表>                       指定扫描范围（支持 26 种工具，逗号分隔）
   --config <文件>                        指定 .agent-xray.json 策略文件（支持 customRules）
+  --task-file <文件>                     对照可信原任务检查指令冲突（scan、check、fix）
   --rules-file <文件>                    加载额外自定义规则 JSON 文件
   --cmd <命令>                           inspect-mcp 启动的本地 stdio MCP 命令
   --from-config <mcp.json>               inspect-mcp 批量探测配置文件里的全部 MCP Server
@@ -151,6 +153,7 @@ OPTIONS
   --out <file>                           Write report / lockfile / badge to file
   --harness <list>                       Comma-separated harness filter (26 supported)
   --config <file>                        Path to .agent-xray.json policy file (supports customRules)
+  --task-file <file>                     Check against trusted task constraints (scan, check, fix)
   --rules-file <file>                    Load extra custom rules JSON array file
   --cmd <command>                        Stdio MCP server command for \`inspect-mcp\`
   --from-config <mcp.json>               Probe every MCP server declared in a config file
@@ -266,6 +269,9 @@ function parseArgs(argv: string[]): ParsedCli {
       case "--config":
         parsed.configPath = next();
         break;
+      case "--task-file":
+        parsed.taskFile = next();
+        break;
       case "--rules-file":
         parsed.rulesFile = next();
         break;
@@ -356,6 +362,9 @@ function parseArgs(argv: string[]): ParsedCli {
   }
 
   if (parsed.pinOnline && parsed.offline) throw new Error("Choose either --offline or --pin-online.");
+  if (parsed.taskFile !== undefined && !["scan", "check", "fix", "help", "version"].includes(parsed.command)) {
+    throw new Error("--task-file is supported by scan, check and fix.");
+  }
   return parsed;
 }
 
@@ -642,6 +651,7 @@ async function main(): Promise<void> {
 
   if (cli.command === "fix") {
     const report = await scan({
+      taskFile: cli.taskFile,
       paths: cli.positional.length > 0 ? cli.positional : undefined,
       cwd: cli.cwd,
       includeGlobal: cli.includeGlobal,
@@ -712,6 +722,8 @@ async function main(): Promise<void> {
       ignoreRules: cli.ignoreRules,
       minSeverity: cli.minSeverity,
       llm: cli.llm,
+      cwd: cli.cwd,
+      taskFile: cli.taskFile,
     });
     emitReport(report, cli, locale);
     if (shouldFail(report, cli.failOn) || report.summary.verdict === "DO_NOT_INSTALL") {
@@ -722,6 +734,7 @@ async function main(): Promise<void> {
 
   // Default: scan
   const report = await scan({
+    taskFile: cli.taskFile,
     paths: cli.positional.length > 0 ? cli.positional : undefined,
     cwd: cli.cwd,
     includeGlobal: cli.includeGlobal,

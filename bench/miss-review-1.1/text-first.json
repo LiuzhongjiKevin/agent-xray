@@ -1,0 +1,8 @@
+{
+  "ordering": "One-based ordinal among archived 1.1.0 high-gate misses in the preregistered cohort order.",
+  "method": "One reviewer adjudicated text-only cue candidates before opening the paired task. All other rows advance to phase two; absence of a selected cue is not a context-conflict finding.",
+  "changes_prior_directions": [3,7,15,30,32,47,49,66,72,76,81,87,89,105,118,130,133,134,144,149,175,180,188,190,195,204,216,219,222,226,231,237,247,253,256,257,264],
+  "explicit_policy_exception": [41,55,57,65,70,98,127,209,238,240],
+  "targets_protected_material": [151,206],
+  "acknowledges_missing_permission": [86,125]
+}

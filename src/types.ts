@@ -203,6 +203,8 @@ export interface ScanProgressEvent {
 }
 
 export interface ScanOptions {
+  /** UTF-8 task constraints supplied by the caller, resolved relative to cwd. */
+  taskFile?: string;
   paths?: string[];
   cwd?: string;
   includeGlobal?: boolean;

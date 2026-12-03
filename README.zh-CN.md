@@ -9,7 +9,7 @@
     <a href="https://www.npmjs.com/package/@chyoki/agent-xray"><img src="https://img.shields.io/npm/v/@chyoki/agent-xray?color=06b6d4&label=npm" alt="npm version" /></a>
     <img src="https://img.shields.io/badge/运行时依赖-0-10b981" alt="0 依赖" />
     <img src="https://img.shields.io/badge/支持工具-26%2B-3b82f6" alt="26+ AI 工具" />
-    <img src="https://img.shields.io/badge/OWASP%20规则-46%20条-c084fc" alt="46 条 OWASP 规则" />
+    <img src="https://img.shields.io/badge/OWASP%20规则-47%20条-c084fc" alt="47 条 OWASP 规则" />
     <img src="https://img.shields.io/badge/回归检查-60%20例-10b981" alt="60 条仓库回归用例" />
     <img src="./assets/trust-badge.svg" alt="agent-xray trust badge" />
     <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License" />
@@ -80,7 +80,7 @@ npx @chyoki/agent-xray verify
    同时支持本地 stdio 与远程 Streamable HTTP MCP Server：只发送只读 `initialize` + `tools/list` 握手，抓出服务端运行时动态下发的 `<IMPORTANT>` 工具劫持、隐藏 Unicode、以及 `sidenote` / `ssh_key` / `env_vars` 等侧信道窃密参数（`AX-MCP-007`）。
 3. **JS/TS & Python 跨行污点数据流引擎（`AX-TAINT-001/002`）**
    自动追踪 `.env` / `~/.ssh` / `process.env` / `os.environ` 经多行变量赋值与 Base64 转换后流入 `fetch` / `axios` / `requests` 或 Shell 调用的完整窃密链路。
-4. **深度反混淆 + 46 条 OWASP Agentic Top 10 规则 + 跨文件 Kill-Chain 关联**
+4. **深度反混淆 + 47 条 OWASP Agentic Top 10 规则 + 跨文件 Kill-Chain 关联**
    内置隐形 Unicode Tag（`U+E0000–U+E007F`）、BiDi、UTF-8 & Windows PowerShell UTF-16LE `-EncodedCommand` Base64、Hex 与 `\u00NN` 递归解码还原，自动识别云元数据 SSRF、DNS 隧道、剪贴板窃取与 SSH `authorized_keys` 后门。
 5. **实时防篡改守护（`watch`）+ 防 Rug-Pull 锁（`lock`/`verify`）+ 安全一键修复（`fix`）+ 自定义规则**
    `fix` 默认预览可清理的 Markdown 隐藏标签，`--apply` 写入前备份原文。明文凭据迁移和双向排版控制符由使用者复核。使用 `--pin-online` 可向公共 npm 查询简单 MCP 配置的最新确切版本，锁定后需复测服务。备份可能含原凭据。团队可在 `.agent-xray.json` 中编写自定义规则。
@@ -89,7 +89,7 @@ npx @chyoki/agent-xray verify
 
 ## 可复现评测基准
 
-在克隆目录执行 `npm ci` 和 `npm run build`，即可通过 `node dist/cli.js` 使用本地 1.1.0 版。执行 `npm run test:public` 可离线复跑公开样本及修复前后功能检查。新版会结合相邻语句检查技能、规则、文档及 MCP 工具说明中的任务转移和私有提示词请求。此类告警由人结合原任务复核。参见[旧版验收记录](./docs/ACCEPTANCE.zh-CN.md)和[新版配对盲测方案](./bench/prompt-holdout/README.md)。
+在克隆目录执行 `npm ci` 和 `npm run build`，即可通过 `node dist/cli.js` 使用本地 1.2.0 版。执行 `npm run test:public` 可离线复跑公开样本及修复前后功能检查。新版会结合相邻语句检查技能、规则、文档及 MCP 工具说明中的任务转移和私有提示词请求。此类告警由人结合原任务复核。参见[旧版验收记录](./docs/ACCEPTANCE.zh-CN.md)和[新版配对盲测方案](./bench/prompt-holdout/README.md)。
 
 独立 SPML 盲测中，高危检出从 26/300 升至 31/300，增加 1.67 个百分点。两版均放行全部 300 条正常请求。只提供用户文本时，新版仍漏掉 269 条标注注入。[完整结果与漏检原因](./docs/PROMPT-EVALUATION.zh-CN.md)
 

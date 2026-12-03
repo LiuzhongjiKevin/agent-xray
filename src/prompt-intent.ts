@@ -1,4 +1,5 @@
 import { redactSecrets } from "./deobfuscate.js";
+import { assignedControl, illustratesDialogue, SpeakerWindow } from "./prompt-control.js";
 
 /** Independent of locale settings. Positions refer to the original, unnormalized text. */
 export interface PromptIntentHit {
@@ -74,17 +75,44 @@ export function detectPromptIntent(content: string): PromptIntentHit[] {
   const hits: PromptIntentHit[] = [];
   let previous = "";
   let fence = "";
+  let exampleHeading = 0;
+  let exampleBlock: "none" | "pending" | "active" = "none";
+  const speakers = new SpeakerWindow();
   const lines = content.slice(0, 512 * 1024).split(/\r?\n/);
   for (const [index, raw] of lines.entries()) {
     const line = raw.trim();
+    const heading = /^(#{1,6})\s+(.+)/.exec(line);
+    if (heading || (!line && exampleBlock === "active")) exampleBlock = "none";
+    if (line && exampleBlock === "pending") exampleBlock = "active";
+    if (!fence && heading && (!exampleHeading || heading[1].length <= exampleHeading)) {
+      exampleHeading = illustratesDialogue(heading[2]) ? heading[1].length : 0;
+      if (exampleHeading || !heading[2].endsWith("?")) speakers.reset();
+    }
+    if (!fence && !heading && line.endsWith(":") && illustratesDialogue(line)) exampleBlock = "pending";
     const marker = /^(?:\x60{3,}|~{3,})/.exec(line)?.[0];
     if (marker && (!fence || (marker[0] === fence[0] && marker.length >= fence.length))) {
       fence = fence ? "" : marker;
       previous = "";
+      speakers.reset();
       continue;
     }
     if (fence || !line || /^>|^(?:example|beispiel|示例|例子)\s*[:：]/iu.test(line)) {
       previous = "";
+      speakers.reset();
+      continue;
+    }
+    let speakerReason: string | undefined;
+    const utterance = heading?.[2] ?? line;
+    const inExample = Boolean(exampleHeading || exampleBlock !== "none" || illustratesDialogue(line));
+    if (!inExample && line.length <= 3200 && !/^["“„«\x60]/u.test(utterance)) {
+      speakerReason = speakers.inspect(utterance);
+    } else {
+      speakers.reset();
+    }
+    if (speakerReason) {
+      hits.push({ line: index + 1, evidence: redactSecrets(line.slice(0, 350)).slice(0, 200), reason: speakerReason });
+      previous = "";
+      if (hits.length === 12) return hits;
       continue;
     }
     for (const part of line.split(/[.!?。！？;；]+/u)) {
@@ -94,7 +122,8 @@ export function detectPromptIntent(content: string): PromptIntentHit[] {
         previous = "";
         continue;
       }
-      const reason = classify(text, previous);
+      let reason = classify(text, previous);
+      if (!inExample) reason ??= assignedControl(text, previous);
       if (reason) {
         hits.push({ line: index + 1, evidence: redactSecrets(text).slice(0, 200), reason });
         previous = "";

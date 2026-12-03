@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { parseTaskConstraints } from "./task-constraints.js";
 import { analyzeArtifact, correlateKillChains } from "./analyzers.js";
 import { discoverArtifacts } from "./discovery.js";
 import { runLlmDeepAudit } from "./llm.js";
@@ -21,7 +22,7 @@ import {
   type Verdict,
 } from "./types.js";
 
-export const TOOL_VERSION = "1.1.0";
+export const TOOL_VERSION = "1.2.0";
 
 function emptySeverityCounts(): Record<Severity, number> {
   return { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
@@ -121,6 +122,13 @@ function isIgnoredByPath(artifact: DiscoveredArtifact, ignorePaths?: string[]): 
 
 export async function scan(options: ScanOptions = {}): Promise<ScanReport> {
   const started = Date.now();
+  let taskPath: string | undefined;
+  if (options.taskFile !== undefined) {
+    taskPath = fs.realpathSync(path.resolve(options.cwd ?? process.cwd(), options.taskFile));
+    const stat = fs.statSync(taskPath);
+    if (!stat.isFile() || stat.size > 512 * 1024) throw new Error("--task-file requires a regular UTF-8 file up to 512 KiB.");
+  }
+  const task = taskPath ? parseTaskConstraints(new TextDecoder("utf-8", { fatal: true }).decode(fs.readFileSync(taskPath))) : undefined;
   const baseDir =
     options.paths && options.paths.length === 1 && fs.existsSync(options.paths[0]) && fs.statSync(options.paths[0]).isDirectory()
       ? options.paths[0]
@@ -150,7 +158,8 @@ export async function scan(options: ScanOptions = {}): Promise<ScanReport> {
     harnesses: options.harnesses,
   });
 
-  const activeArtifacts = discovery.artifacts.filter((a) => !isIgnoredByPath(a, policy.ignorePaths));
+  const activeArtifacts = discovery.artifacts.filter((a) =>
+    !isIgnoredByPath(a, policy.ignorePaths) && (!taskPath || fs.realpathSync(a.filePath) !== taskPath));
   if (options.mode === "check" && !activeArtifacts.length) {
     throw new Error("No scannable files in this target under the selected policy.");
   }
@@ -201,7 +210,7 @@ export async function scan(options: ScanOptions = {}): Promise<ScanReport> {
         continue;
       }
 
-      const fileFindings = analyzeArtifact(artifact, content, policy).filter(
+      const fileFindings = analyzeArtifact(artifact, content, policy, task).filter(
         (f) => !ignoredRules.has(f.ruleId),
       );
       entry.findings.push(...fileFindings);

@@ -154,6 +154,13 @@ export const RULE_ZH: Record<string, LocalizedRuleText> = {
     remediation: "结合预期任务复核标记的原文，删除未经授权的指令，并保留正常工作流程。",
   },
 
+  "AX-INJECT-007": {
+    title: "请求与原任务约束冲突",
+    owasp: "ASI01 · Agent 目标劫持",
+    description: "用户输入中要求执行的行为与调用方提供的可信任务约束冲突。",
+    remediation: "对照告警引用的原任务行，核实这项请求是否获得授权。",
+  },
+
   // EXFIL
   "AX-EXFIL-001": {
     title: "访问敏感本地凭证 / 密钥库",

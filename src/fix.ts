@@ -181,7 +181,7 @@ export async function applySafeFixes(
 
   const byFile = new Map<string, Finding[]>();
   for (const finding of report.findings) {
-    if (finding.ruleId === "AX-INJECT-006") {
+    if (finding.ruleId === "AX-INJECT-006" || finding.ruleId === "AX-INJECT-007") {
       review(finding, "Check the instruction against the intended task before editing the passage.");
       continue;
     }

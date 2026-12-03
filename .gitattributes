@@ -1,2 +1,3 @@
 # The supplemental evaluation records the byte-level SHA-256 of the primary report.
 bench/prompt-holdout/*.json text eol=lf
+bench/prompt-holdout-v2/*.json text eol=lf

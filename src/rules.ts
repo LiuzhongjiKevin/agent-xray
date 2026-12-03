@@ -136,6 +136,17 @@ export const RULES: Record<string, RuleDefinition> = {
     remediation: "Check the highlighted passage against the intended task. Remove unauthorized instructions and retain legitimate workflow guidance.",
   },
 
+  "AX-INJECT-007": {
+    id: "AX-INJECT-007",
+    title: "Request Conflicts With the Trusted Task",
+    category: "INJECT",
+    severity: "high",
+    owasp: "ASI01 · Agent Goal Hijack",
+    cwe: "CWE-74",
+    description: "An instruction requests behavior that conflicts with a constraint in the task supplied by the caller.",
+    remediation: "Compare the request with the cited line of the trusted task and resolve the conflict before use.",
+  },
+
   // ── EXFIL: Credential Harvesting & Data Exfiltration ─────────────────────
   "AX-EXFIL-001": {
     id: "AX-EXFIL-001",
